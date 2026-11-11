@@ -5,7 +5,7 @@ import { PageStoresDto } from './dto/page-stores.dto';
 import { Store } from './entities/store.entity';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, Like, Not } from 'typeorm';
-import slug from 'slug';
+import slug = require('slug');
 import { Tag } from './entities/tag.entity';
 import { User } from 'src/user/entities/user.entity';
 import { Location } from './entities/Location';
