@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { CreateStoreDto } from './dto/create-store.dto';
 import { UpdateStoreDto } from './dto/update-store.dto';
 import { PageStoresDto } from './dto/page-stores.dto';
@@ -74,15 +74,24 @@ export class StoreService {
     };
   }
 
-  findOne(id: string): Promise<Store | null> {
-    return this.storeRepository.findOneBy({ id });
+  async findOne(id: string): Promise<Store> {
+    const store = await this.storeRepository.findOneBy({ id });
+    if (!store) {
+      throw new NotFoundException(`Store ${id} not found`);
+    }
+    return store;
   }
 
-  update(id: string, updateStoreDto: UpdateStoreDto) {
+  async update(id: string, updateStoreDto: UpdateStoreDto) {
+    await this.findOne(id);
+    // TODO
     return `This action updates a #${id} store`;
   }
 
   async remove(id: string): Promise<void> {
-    await this.storeRepository.delete(id);
+    const result = await this.storeRepository.delete(id);
+    if (!result.affected) {
+      throw new NotFoundException(`Store ${id} not found`);
+    }
   }
 }

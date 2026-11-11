@@ -25,8 +25,17 @@ import { Request } from 'express';
 import { User } from 'src/user/entities/user.entity';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Express } from 'express';
+import { ApiBody, ApiConsumes, ApiQuery, ApiTags } from '@nestjs/swagger';
+import {
+  ApiAuth,
+  ApiBadRequest,
+  ApiNotFound,
+  ApiServerError,
+} from '../common/decorators/api-errors.decorator';
 import { PhotoService } from './photo.service';
 
+@ApiTags('stores')
+@ApiServerError()
 @Controller('stores')
 export class StoreController {
   constructor(
@@ -36,6 +45,26 @@ export class StoreController {
 
   @Post()
   @UseGuards(JwtAuthGuard)
+  @ApiAuth()
+  @ApiBadRequest('Validation failed, or photo is missing or not an image')
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['name', 'address', 'tags', 'photo'],
+      properties: {
+        name: { type: 'string' },
+        description: { type: 'string' },
+        address: { type: 'string' },
+        tags: {
+          type: 'string',
+          description: 'Comma-separated list of tags',
+          example: 'coffee,wifi',
+        },
+        photo: { type: 'string', format: 'binary' },
+      },
+    },
+  })
   @UseInterceptors(
     FileInterceptor('photo', {
       // storage: memoryStorage(),
@@ -57,16 +86,22 @@ export class StoreController {
   }
 
   @Get()
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiBadRequest('page is not a number')
   findAll(@Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number) {
     return this.storeService.findAll(page);
   }
 
   @Get(':id')
+  @ApiBadRequest('id is not a valid UUID')
+  @ApiNotFound('Store not found')
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.storeService.findOne(id);
   }
 
   @Patch(':id')
+  @ApiBadRequest('id is not a valid UUID, or validation failed')
+  @ApiNotFound('Store not found')
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() updateStoreDto: UpdateStoreDto,
@@ -75,6 +110,8 @@ export class StoreController {
   }
 
   @Delete(':id')
+  @ApiBadRequest('id is not a valid UUID')
+  @ApiNotFound('Store not found')
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.storeService.remove(id);
   }

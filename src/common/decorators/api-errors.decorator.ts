@@ -1,0 +1,31 @@
+import { applyDecorators } from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiInternalServerErrorResponse,
+  ApiNotFoundResponse,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import { ErrorResponseDto } from '../dto/error-response.dto';
+
+export const ApiBadRequest = (description = 'Invalid request data') =>
+  ApiBadRequestResponse({ description, type: ErrorResponseDto });
+
+export const ApiNotFound = (description = 'Resource not found') =>
+  ApiNotFoundResponse({ description, type: ErrorResponseDto });
+
+export const ApiServerError = () =>
+  ApiInternalServerErrorResponse({
+    description: 'Unexpected server error',
+    type: ErrorResponseDto,
+  });
+
+/** Marks a route as JWT-protected and documents the 401 it can return. */
+export const ApiAuth = () =>
+  applyDecorators(
+    ApiBearerAuth(),
+    ApiUnauthorizedResponse({
+      description: 'Missing or invalid JWT',
+      type: ErrorResponseDto,
+    }),
+  );
