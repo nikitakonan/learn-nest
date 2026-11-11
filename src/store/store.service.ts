@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Express } from 'express';
 import { CreateStoreDto } from './dto/create-store.dto';
 import { UpdateStoreDto } from './dto/update-store.dto';
 import { PageStoresDto } from './dto/page-stores.dto';
@@ -9,6 +14,7 @@ import slug = require('slug');
 import { Tag } from './entities/tag.entity';
 import { User } from 'src/user/entities/user.entity';
 import { Location } from './entities/Location';
+import { PhotoService } from './photo.service';
 
 @Injectable()
 export class StoreService {
@@ -17,6 +23,7 @@ export class StoreService {
     private readonly storeRepository: Repository<Store>,
     @InjectRepository(Tag)
     private readonly tagRepository: Repository<Tag>,
+    private readonly photoService: PhotoService,
   ) {}
 
   async create(
@@ -90,15 +97,10 @@ export class StoreService {
   async update(
     id: string,
     updateStoreDto: UpdateStoreDto,
-    photo?: string,
+    user: User,
+    file?: Express.Multer.File,
   ): Promise<Store> {
-    const store = await this.storeRepository.findOne({
-      where: { id },
-      relations: ['tags', 'author'],
-    });
-    if (!store) {
-      throw new NotFoundException(`Store ${id} not found`);
-    }
+    const store = await this.findOwnedStore(id, user, ['tags', 'author']);
 
     const { name, description, address, tags } = updateStoreDto;
     if (name !== undefined && name !== store.name) {
@@ -114,6 +116,8 @@ export class StoreService {
     if (tags !== undefined) {
       store.tags = await this.findTags(tags);
     }
+    // Upload only after the ownership check so rejected requests leave no files behind.
+    const photo = await this.photoService.resizeAndUpload(file);
     if (photo) {
       store.photo = photo;
     }
@@ -121,10 +125,26 @@ export class StoreService {
     return await this.storeRepository.save(store);
   }
 
-  async remove(id: string): Promise<void> {
-    const result = await this.storeRepository.delete(id);
-    if (!result.affected) {
+  async remove(id: string, user: User): Promise<void> {
+    const store = await this.findOwnedStore(id, user);
+    await this.storeRepository.remove(store);
+  }
+
+  private async findOwnedStore(
+    id: string,
+    user: User,
+    relations: string[] = ['author'],
+  ): Promise<Store> {
+    const store = await this.storeRepository.findOne({
+      where: { id },
+      relations,
+    });
+    if (!store) {
       throw new NotFoundException(`Store ${id} not found`);
     }
+    if (store.author?.id !== user.id) {
+      throw new ForbiddenException('Only the author can modify this store');
+    }
+    return store;
   }
 }

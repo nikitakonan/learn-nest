@@ -2,6 +2,7 @@ import { applyDecorators } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiForbiddenResponse,
   ApiInternalServerErrorResponse,
   ApiNotFoundResponse,
   ApiUnauthorizedResponse,
@@ -13,6 +14,9 @@ export const ApiBadRequest = (description = 'Invalid request data') =>
 
 export const ApiNotFound = (description = 'Resource not found') =>
   ApiNotFoundResponse({ description, type: ErrorResponseDto });
+
+export const ApiForbidden = (description = 'Not allowed') =>
+  ApiForbiddenResponse({ description, type: ErrorResponseDto });
 
 export const ApiServerError = () =>
   ApiInternalServerErrorResponse({

@@ -29,6 +29,7 @@ import { ApiBody, ApiConsumes, ApiQuery, ApiTags } from '@nestjs/swagger';
 import {
   ApiAuth,
   ApiBadRequest,
+  ApiForbidden,
   ApiNotFound,
   ApiServerError,
 } from '../common/decorators/api-errors.decorator';
@@ -105,6 +106,7 @@ export class StoreController {
   @ApiBadRequest(
     'id is not a valid UUID, validation failed, or photo is not an image',
   )
+  @ApiForbidden('Only the author can update the store')
   @ApiNotFound('Store not found')
   @ApiConsumes('multipart/form-data', 'application/json')
   @ApiBody({
@@ -133,18 +135,19 @@ export class StoreController {
         validators: [new FileTypeValidator({ fileType: 'image/*' })],
       }),
     )
-    file?: Express.Multer.File,
+    file: Express.Multer.File | undefined,
+    @Req() req: Request,
   ) {
-    const photo = await this.photoService.resizeAndUpload(file);
-    return this.storeService.update(id, updateStoreDto, photo);
+    return this.storeService.update(id, updateStoreDto, req.user as User, file);
   }
 
   @Delete(':id')
   @UseGuards(JwtAuthGuard)
   @ApiAuth()
   @ApiBadRequest('id is not a valid UUID')
+  @ApiForbidden('Only the author can delete the store')
   @ApiNotFound('Store not found')
-  remove(@Param('id', ParseUUIDPipe) id: string) {
-    return this.storeService.remove(id);
+  remove(@Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {
+    return this.storeService.remove(id, req.user as User);
   }
 }

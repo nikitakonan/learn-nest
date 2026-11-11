@@ -7,7 +7,7 @@ Features from `learn-node` that are still missing or incomplete in the NestJS re
 - [x] **1. Implement store update**
   `PATCH /stores/:id` is a stub: `StoreService.update` has a `TODO` and returns a placeholder string. Persist the changes from `UpdateStoreDto`: name, description, address/location, and tags (map tag names to `Tag` entities, as `create` does). Support an optional photo upload with resizing, as the original `/add/:id` route did with `upload` and `resize`. Return the updated store.
 
-- [ ] **2. Restrict store update/delete to the author**
+- [x] **2. Restrict store update/delete to the author**
   Any authenticated user can currently update or delete any store. Check that `req.user` is the store's `author` and return `403 Forbidden` otherwise.
 
 - [ ] **3. Get store by slug**
