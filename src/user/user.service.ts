@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { Repository } from 'typeorm';
 import { User } from './entities/user.entity';
 import { InjectRepository } from '@nestjs/typeorm';
+import { Store } from '../store/entities/store.entity';
+import { HeartsDto } from './dto/hearts.dto';
 
 @Injectable()
 export class UserService {
@@ -19,5 +21,27 @@ export class UserService {
 
   async create(user: User) {
     return this.userRepository.save(user);
+  }
+
+  /** Hearts the store, or unhearts it if the user has already hearted it. */
+  async toggleHeart(userId: string, storeId: string): Promise<HeartsDto> {
+    const hearts = this.userRepository
+      .createQueryBuilder()
+      .relation(User, 'hearts')
+      .of(userId);
+
+    const hearted = await this.userRepository
+      .createQueryBuilder('user')
+      .innerJoin('user.hearts', 'store', 'store.id = :storeId', { storeId })
+      .where('user.id = :userId', { userId })
+      .getExists();
+    if (hearted) {
+      await hearts.remove(storeId);
+    } else {
+      await hearts.add(storeId);
+    }
+
+    const stores = await hearts.loadMany<Store>();
+    return { hearted: !hearted, hearts: stores.map((store) => store.id) };
   }
 }

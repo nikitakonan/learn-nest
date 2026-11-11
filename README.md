@@ -110,6 +110,7 @@ Interactive Swagger docs are available at **`http://localhost:3000/docs`**.
 | POST   | `/stores`                    | JWT  | Create a store (`multipart/form-data`, see below) |
 | PATCH  | `/stores/:id`                | JWT  | Update a store; author only. Send only the fields to change |
 | DELETE | `/stores/:id`                | JWT  | Delete a store; author only |
+| POST   | `/stores/:id/heart`          | JWT  | Heart a store, or unheart it if already hearted; returns `{ hearted, hearts }` |
 | GET    | `/tags`                      |      | All tags with store counts, and all stores |
 | GET    | `/tags/:tag`                 |      | All tags with store counts, and the stores with that tag |
 

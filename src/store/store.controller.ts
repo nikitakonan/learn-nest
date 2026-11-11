@@ -16,6 +16,8 @@ import {
   ParseFilePipe,
   FileTypeValidator,
   ParseUUIDPipe,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
 import { StoreService } from './store.service';
 import { CreateStoreDto } from './dto/create-store.dto';
@@ -44,6 +46,8 @@ import {
   ApiServerError,
 } from '../common/decorators/api-errors.decorator';
 import { PhotoService } from './photo.service';
+import { UserService } from '../user/user.service';
+import { HeartsDto } from '../user/dto/hearts.dto';
 
 @ApiTags('stores')
 @ApiServerError()
@@ -52,6 +56,7 @@ export class StoreController {
   constructor(
     private readonly storeService: StoreService,
     private readonly photoService: PhotoService,
+    private readonly userService: UserService,
   ) {}
 
   @Post()
@@ -149,6 +154,24 @@ export class StoreController {
   @ApiNotFound('Store not found')
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.storeService.findOne(id);
+  }
+
+  @Post(':id/heart')
+  @UseGuards(JwtAuthGuard)
+  @ApiAuth()
+  @ApiOkResponse({
+    description: 'Hearts the store, or unhearts it if already hearted',
+    type: HeartsDto,
+  })
+  @ApiBadRequest('id is not a valid UUID')
+  @ApiNotFound('Store not found')
+  @HttpCode(HttpStatus.OK)
+  async toggleHeart(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: Request,
+  ) {
+    await this.storeService.ensureExists(id);
+    return this.userService.toggleHeart((req.user as User).id, id);
   }
 
   @Patch(':id')

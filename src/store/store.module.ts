@@ -6,9 +6,10 @@ import { Store } from './entities/store.entity';
 import { Tag } from './entities/tag.entity';
 import { PhotoService } from './photo.service';
 import { TagController } from './tag.controller';
+import { UserModule } from '../user/user.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Store, Tag])],
+  imports: [TypeOrmModule.forFeature([Store, Tag]), UserModule],
   controllers: [StoreController, TagController],
   providers: [StoreService, PhotoService],
 })

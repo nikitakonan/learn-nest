@@ -218,6 +218,12 @@ export class StoreService {
     return store;
   }
 
+  async ensureExists(id: string): Promise<void> {
+    if (!(await this.storeRepository.existsBy({ id }))) {
+      throw new NotFoundException(`Store ${id} not found`);
+    }
+  }
+
   async findBySlug(slug: string): Promise<Store> {
     const store = await this.storeRepository.findOne({
       where: { slug },
