@@ -33,6 +33,8 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { TopStoreDto } from './dto/top-store.dto';
+import { SearchStoresDto } from './dto/search-stores.dto';
+import { Store } from './entities/store.entity';
 import {
   ApiAuth,
   ApiBadRequest,
@@ -100,6 +102,17 @@ export class StoreController {
   )
   findAll(@Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number) {
     return this.storeService.findAll(page);
+  }
+
+  @Get('search')
+  @ApiOkResponse({
+    description:
+      'Up to 5 stores whose name or description match, best match first',
+    type: [Store],
+  })
+  @ApiBadRequest('q is missing or empty')
+  search(@Query() { q }: SearchStoresDto) {
+    return this.storeService.search(q);
   }
 
   @Get('top')

@@ -127,6 +127,28 @@ export class StoreService {
     );
   }
 
+  /**
+   * Full-text search on name (ranked higher) and description, up to 5 results.
+   * Each word also matches as a prefix ("coff" finds "coffee"), for type-ahead.
+   */
+  async search(q: string): Promise<Store[]> {
+    // Split on anything but letters and digits, as Postgres does ("o'brien" →
+    // "o", "brien"), so user input can't break to_tsquery syntax.
+    const words = q.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    if (!words.length) {
+      return [];
+    }
+    const query = words.map((word) => `${word}:*`).join(' & ');
+
+    const vector = `setweight(to_tsvector('english', store.name), 'A') || setweight(to_tsvector('english', store.description), 'B')`;
+    return this.storeRepository
+      .createQueryBuilder('store')
+      .where(`${vector} @@ to_tsquery('english', :query)`, { query })
+      .orderBy(`ts_rank(${vector}, to_tsquery('english', :query))`, 'DESC')
+      .limit(5)
+      .getMany();
+  }
+
   async findByTag(tag?: string): Promise<TagsPageDto> {
     const storesQuery = this.storeRepository
       .createQueryBuilder('store')

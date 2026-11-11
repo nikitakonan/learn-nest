@@ -22,7 +22,7 @@ Features from `learn-node` that are still missing or incomplete in the NestJS re
 - [x] **6. Tags list and stores by tag**
   Add `GET /tags` and `GET /tags/:tag` (original: `getStoresByTag`). Return the list of tags with how many stores use each (port of `getTagsList`), plus the stores for the selected tag (all stores if no tag is given).
 
-- [ ] **7. Store search**
+- [x] **7. Store search**
   Add `GET /stores/search?q=` (original: `GET /search`). Search store name and description, return at most 5 results ordered by relevance. Use `ILIKE` or Postgres full-text search in place of Mongo's `$text`.
 
 - [ ] **8. Store coordinates**
