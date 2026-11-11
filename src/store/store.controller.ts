@@ -25,7 +25,14 @@ import { Request } from 'express';
 import { User } from 'src/user/entities/user.entity';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Express } from 'express';
-import { ApiBody, ApiConsumes, ApiQuery, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBody,
+  ApiConsumes,
+  ApiOkResponse,
+  ApiQuery,
+  ApiTags,
+} from '@nestjs/swagger';
+import { TopStoreDto } from './dto/top-store.dto';
 import {
   ApiAuth,
   ApiBadRequest,
@@ -93,6 +100,16 @@ export class StoreController {
   )
   findAll(@Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number) {
     return this.storeService.findAll(page);
+  }
+
+  @Get('top')
+  @ApiOkResponse({
+    description:
+      'Top 8 stores by average rating, counting only stores with at least 2 reviews',
+    type: [TopStoreDto],
+  })
+  findTop() {
+    return this.storeService.findTop();
   }
 
   @Get('slug/:slug')

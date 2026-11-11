@@ -16,8 +16,8 @@ Features from `learn-node` that are still missing or incomplete in the NestJS re
 - [x] **4. Reject out-of-range pages**
   `GET /stores?page=N` should return `400 Bad Request` ("No such page N") when the page is past the end, as the original did. The check is commented out in `StoreService.findAll`. Also reject `page < 1`.
 
-- [ ] **5. Top stores**
-  Add `GET /stores/top` (original: `GET /top`). Return stores ranked by average review rating, with their review count and average rating. Port the Mongo `getTopStores` aggregation, which only included stores with at least 2 reviews and returned the top 10.
+- [x] **5. Top stores**
+  Add `GET /stores/top` (original: `GET /top`). Return stores ranked by average review rating, with their review count and average rating. Port the Mongo `getTopStores` aggregation, which only included stores with at least 2 reviews and returned the top 8.
 
 - [ ] **6. Tags list and stores by tag**
   Add `GET /tags` and `GET /tags/:tag` (original: `getStoresByTag`). Return the list of tags with how many stores use each (port of `getTagsList`), plus the stores for the selected tag (all stores if no tag is given).

@@ -16,6 +16,8 @@ import { Tag } from './entities/tag.entity';
 import { User } from 'src/user/entities/user.entity';
 import { Location } from './entities/Location';
 import { PhotoService } from './photo.service';
+import { TopStoreDto } from './dto/top-store.dto';
+import { Review } from '../review/entities/review.entity';
 
 @Injectable()
 export class StoreService {
@@ -89,6 +91,39 @@ export class StoreService {
         count,
       },
     };
+  }
+
+  /** Top 8 stores by average rating, counting only stores with 2+ reviews. */
+  async findTop(): Promise<TopStoreDto[]> {
+    const ratings: {
+      id: string;
+      averageRating: string;
+      reviewCount: string;
+    }[] = await this.storeRepository
+      .createQueryBuilder('store')
+      .innerJoin(Review, 'review', 'review.store = store.id')
+      .select('store.id', 'id')
+      .addSelect('AVG(review.rating)', 'averageRating')
+      .addSelect('COUNT(review.id)', 'reviewCount')
+      .groupBy('store.id')
+      .having('COUNT(review.id) >= 2')
+      .orderBy('"averageRating"', 'DESC')
+      .limit(8)
+      .getRawMany();
+
+    const stores = await this.storeRepository.find({
+      where: { id: In(ratings.map((r) => r.id)) },
+      relations: ['tags', 'author'],
+    });
+    const storesById = new Map(stores.map((store) => [store.id, store]));
+
+    // Postgres returns AVG/COUNT as strings; keep the rating order from the query.
+    return ratings.map((r) =>
+      Object.assign(storesById.get(r.id), {
+        averageRating: Number(r.averageRating),
+        reviewCount: Number(r.reviewCount),
+      }),
+    );
   }
 
   async findOne(id: string): Promise<Store> {
