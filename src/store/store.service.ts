@@ -17,6 +17,7 @@ import { User } from 'src/user/entities/user.entity';
 import { Location } from './entities/Location';
 import { PhotoService } from './photo.service';
 import { TopStoreDto } from './dto/top-store.dto';
+import { TagCountDto, TagsPageDto } from './dto/tags-page.dto';
 import { Review } from '../review/entities/review.entity';
 
 @Injectable()
@@ -124,6 +125,44 @@ export class StoreService {
         reviewCount: Number(r.reviewCount),
       }),
     );
+  }
+
+  async findByTag(tag?: string): Promise<TagsPageDto> {
+    const storesQuery = this.storeRepository
+      .createQueryBuilder('store')
+      .leftJoinAndSelect('store.tags', 'tags')
+      .leftJoinAndSelect('store.author', 'author')
+      .orderBy('store.created', 'DESC');
+    if (tag) {
+      // Filter through a separate join so each store still lists all its tags.
+      storesQuery.innerJoin(
+        'store.tags',
+        'filterTag',
+        'filterTag.name = :tag',
+        {
+          tag,
+        },
+      );
+    }
+
+    const [tags, stores] = await Promise.all([
+      this.getTagsList(),
+      storesQuery.getMany(),
+    ]);
+    return { tags, tag, stores };
+  }
+
+  private async getTagsList(): Promise<TagCountDto[]> {
+    const rows: { name: string; count: string }[] = await this.storeRepository
+      .createQueryBuilder('store')
+      .innerJoin('store.tags', 'tag')
+      .select('tag.name', 'name')
+      .addSelect('COUNT(store.id)', 'count')
+      .groupBy('tag.name')
+      .orderBy('count', 'DESC')
+      .addOrderBy('name', 'ASC')
+      .getRawMany();
+    return rows.map((row) => ({ name: row.name, count: Number(row.count) }));
   }
 
   async findOne(id: string): Promise<Store> {
