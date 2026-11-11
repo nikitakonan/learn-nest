@@ -28,7 +28,7 @@ Features from `learn-node` that are still missing or incomplete in the NestJS re
 - [x] **8. Store coordinates**
   `Location.coordinates` exists as a `point` column but is never set. Accept `lat`/`lng` in `CreateStoreDto`/`UpdateStoreDto` (or geocode the address) and store them, so that geo search (task 9) has data to query.
 
-- [ ] **9. Stores near a location**
+- [x] **9. Stores near a location**
   Add `GET /stores/near?lat=&lng=` (original: `mapStores`). Return up to 10 stores within 10 km of the given point, with only `slug`, `name`, `description`, `location` and `photo`. Depends on task 8.
 
 ## Hearts

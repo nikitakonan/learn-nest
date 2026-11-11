@@ -5,7 +5,7 @@ A REST API for a store directory with user reviews, built with [NestJS](https://
 ## Tech stack
 
 - NestJS 10 and TypeScript
-- PostgreSQL through TypeORM
+- PostgreSQL with PostGIS, through TypeORM
 - Passport authentication: local (email and password) for login, then JWT bearer tokens
 - `class-validator` for request validation
 - Swagger (OpenAPI) documentation through `@nestjs/swagger`
@@ -15,7 +15,31 @@ A REST API for a store directory with user reviews, built with [NestJS](https://
 
 - Node.js 20
 - [pnpm](https://pnpm.io/)
-- A running PostgreSQL instance. The TypeORM config doesn't pass a password, so the database user must be able to connect without one (for example, through `trust` auth locally).
+- A running PostgreSQL instance with the [PostGIS](https://postgis.net/) extension available (see below). The TypeORM config doesn't pass a password, so the database user must be able to connect without one (for example, through `trust` auth locally).
+
+### Required PostgreSQL extensions
+
+| Extension | Used for |
+| --------- | -------- |
+| `postgis` | Store coordinates (`geography(Point, 4326)` column with a spatial index) and the `GET /stores/near` distance search |
+| `uuid-ossp` | `uuid_generate_v4()`, the default for every UUID primary key |
+
+`uuid-ossp` ships with PostgreSQL. PostGIS is a separate package: install it on the database server (for example `brew install postgis`, the `postgresql-16-postgis-3` apt package, or the [`postgis/postgis`](https://hub.docker.com/r/postgis/postgis) Docker image instead of `postgres`).
+
+On startup TypeORM runs `CREATE EXTENSION IF NOT EXISTS` for both. That only works if the extension is installed on the server and the database user may create extensions. Otherwise TypeORM logs a warning and queries on store coordinates fail, so create them once as a superuser:
+
+```sql
+CREATE EXTENSION IF NOT EXISTS postgis;
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+```
+
+For example, with Docker:
+
+```bash
+docker run -d --name learn-nest-db -p 5432:5432 \
+  -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=learn_nest \
+  postgis/postgis:16-3.4
+```
 
 ## Setup
 
@@ -47,6 +71,8 @@ UPLOADS_FOLDER=public/uploads
 
 When `NODE_ENV=development`, TypeORM synchronizes the database schema with the entities on startup. The project has no migrations.
 
+If your database was created before store coordinates moved to PostGIS, synchronization replaces the old `point` column with a `geography` column and the existing coordinates are lost. Run the seed script again to restore the sample data.
+
 ### Seed data
 
 ```bash
@@ -70,20 +96,26 @@ The API listens on `PORT` (default `3000`). Files in `public/` are served from t
 
 Interactive Swagger docs are available at **`http://localhost:3000/docs`**.
 
-| Method | Path              | Auth | Description                                            |
-| ------ | ----------------- | ---- | ------------------------------------------------------ |
-| POST   | `/auth/register`  |      | Register with `name`, `email` and `password` (min. 8 characters) |
-| POST   | `/auth/login`     |      | Log in with `email` and `password`; returns `{ access_token }` |
-| GET    | `/user/account`   | JWT  | Get the current user                                   |
-| GET    | `/stores?page=N`  |      | List stores, paginated                                 |
-| GET    | `/stores/:id`     |      | Get a store by UUID                                    |
-| POST   | `/stores`         | JWT  | Create a store (`multipart/form-data`, see below)      |
-| PATCH  | `/stores/:id`     | JWT  | Update a store (not implemented yet, see the backlog)  |
-| DELETE | `/stores/:id`     | JWT  | Delete a store                                         |
+| Method | Path                         | Auth | Description |
+| ------ | ---------------------------- | ---- | ----------- |
+| POST   | `/auth/register`             |      | Register with `name`, `email` and `password` (min. 8 characters) |
+| POST   | `/auth/login`                |      | Log in with `email` and `password`; returns `{ access_token }` |
+| GET    | `/user/account`              | JWT  | Get the current user |
+| GET    | `/stores?page=N`             |      | List stores, 4 per page; 400 if the page doesn't exist |
+| GET    | `/stores/search?q=`          |      | Full-text search on name and description, up to 5 results; partial words match |
+| GET    | `/stores/near?lat=&lng=`     |      | Up to 10 stores within 10 km, closest first |
+| GET    | `/stores/top`                |      | Top 8 stores by average rating (stores with 2+ reviews) |
+| GET    | `/stores/slug/:slug`         |      | Get a store by slug |
+| GET    | `/stores/:id`                |      | Get a store by UUID |
+| POST   | `/stores`                    | JWT  | Create a store (`multipart/form-data`, see below) |
+| PATCH  | `/stores/:id`                | JWT  | Update a store; author only. Send only the fields to change |
+| DELETE | `/stores/:id`                | JWT  | Delete a store; author only |
+| GET    | `/tags`                      |      | All tags with store counts, and all stores |
+| GET    | `/tags/:tag`                 |      | All tags with store counts, and the stores with that tag |
 
 For routes marked JWT, send an `Authorization: Bearer <access_token>` header.
 
-`POST /stores` takes these form fields: `name`, `description`, `address`, `tags` (a comma-separated list such as `coffee,wifi`) and `photo` (an image file). The photo is resized to 800px wide and saved to `UPLOADS_FOLDER`.
+`POST /stores` takes these form fields: `name`, `description`, `address`, `lat` and `lng` (the store's coordinates), `tags` (a comma-separated list such as `coffee,wifi`) and `photo` (an image file). The photo is resized to 800px wide and saved to `UPLOADS_FOLDER`. `PATCH /stores/:id` takes the same fields, all optional; `lat` and `lng` must be sent together. Responses return the coordinates as `location.coordinates: [lng, lat]`.
 
 Request bodies are validated: unknown fields are rejected, and invalid input returns `400 Bad Request`.
 

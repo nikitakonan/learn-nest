@@ -7,13 +7,7 @@ import {
   IsNotEmpty,
   IsString,
 } from 'class-validator';
-
-// Multipart form-data sends numbers as strings. Treat a blank field as missing
-// rather than as 0, so an empty form doesn't put the store at 0,0.
-const toNumber = ({ value }: { value: unknown }) =>
-  value === '' || value === null || value === undefined
-    ? undefined
-    : Number(value);
+import { toNumber } from '../../common/transforms/to-number';
 
 export class CreateStoreDto {
   @IsString()

@@ -34,6 +34,7 @@ import {
 } from '@nestjs/swagger';
 import { TopStoreDto } from './dto/top-store.dto';
 import { SearchStoresDto } from './dto/search-stores.dto';
+import { NearStoresDto } from './dto/near-stores.dto';
 import { Store } from './entities/store.entity';
 import {
   ApiAuth,
@@ -115,6 +116,16 @@ export class StoreController {
   @ApiBadRequest('q is missing or empty')
   search(@Query() { q }: SearchStoresDto) {
     return this.storeService.search(q);
+  }
+
+  @Get('near')
+  @ApiOkResponse({
+    description: 'Up to 10 stores within 10 km of the point, closest first',
+    type: [Store],
+  })
+  @ApiBadRequest('lat or lng is missing or out of range')
+  findNear(@Query() { lat, lng }: NearStoresDto) {
+    return this.storeService.findNear(lat, lng);
   }
 
   @Get('top')

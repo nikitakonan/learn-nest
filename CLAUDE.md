@@ -36,6 +36,8 @@ Config is loaded through `ConfigModule` (global) from `.env.development.local`, 
 
 TypeORM `synchronize` is enabled only when `NODE_ENV=development`. There are no migrations, and the schema comes from the entities.
 
+The database needs the `postgis` and `uuid-ossp` extensions. TypeORM tries `CREATE EXTENSION IF NOT EXISTS` on startup, but that fails without superuser rights or if PostGIS isn't installed on the server. See the README for setup. Spatial queries fail without PostGIS, so don't replace them with plain-Postgres workarounds; ask instead.
+
 ## Architecture
 
 - **Modules:** `store`, `review`, `user` and `auth` are feature modules. `session` exists only to register the `Session` entity. When you add an entity, also add it to the `entities` array in [src/app.module.ts](src/app.module.ts), and to [src/sample/index.ts](src/sample/index.ts) if the seed script needs it. Both lists are maintained by hand.
@@ -52,5 +54,6 @@ TypeORM `synchronize` is enabled only when `NODE_ENV=development`. There are no 
   - The `photo` file is resized with jimp by `PhotoService` and saved under `UPLOADS_FOLDER`.
   - `public/` is served statically by `ServeStaticModule`.
   - `Location` is an embedded column (`@Column(() => Location, { prefix: false })`), not a separate table.
+  - `location.coordinates` is a PostGIS `geography(Point, 4326)` column with a spatial index. TypeORM reads and writes it as GeoJSON, and a transformer exposes it as `[lng, lat]`, the order learn-node used. In raw SQL, build points with `ST_SetSRID(ST_MakePoint(lng, lat), 4326)::geography`; geography distances are in meters.
 - **Imports:** both relative imports and absolute `src/...` imports (resolved through `baseUrl: ./`) appear in the code. Prefer relative imports in new code, because Jest cannot resolve `src/...`.
 - **TypeScript strictness is relaxed:** `strictNullChecks` and `noImplicitAny` are off.

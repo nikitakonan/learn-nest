@@ -150,6 +150,25 @@ export class StoreService {
       .getMany();
   }
 
+  /**
+   * Up to 10 stores within 10 km of the given point, closest first. Uses PostGIS
+   * like learn-node's Mongo $near query, so the spatial index is used.
+   */
+  async findNear(lat: number, lng: number): Promise<Store[]> {
+    // ST_MakePoint takes (x, y) = (lng, lat). Geography distances are in meters.
+    const origin = `ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography`;
+    return this.storeRepository
+      .createQueryBuilder('store')
+      .where(`ST_DWithin(store.coordinates, ${origin}, :maxDistanceMeters)`, {
+        lat,
+        lng,
+        maxDistanceMeters: 10_000,
+      })
+      .orderBy(`ST_Distance(store.coordinates, ${origin})`, 'ASC')
+      .limit(10)
+      .getMany();
+  }
+
   async findByTag(tag?: string): Promise<TagsPageDto> {
     const storesQuery = this.storeRepository
       .createQueryBuilder('store')
