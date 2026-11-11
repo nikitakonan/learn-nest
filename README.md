@@ -1,73 +1,104 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="200" alt="Nest Logo" /></a>
-</p>
+# learn-nest
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+A REST API for a store directory with user reviews, built with [NestJS](https://nestjs.com/) 10, TypeORM and PostgreSQL. It's a NestJS rewrite of the earlier Express/MongoDB project `learn-node`. [backlog.md](backlog.md) lists the features that haven't been ported yet.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://coveralls.io/github/nestjs/nest?branch=master" target="_blank"><img src="https://coveralls.io/repos/github/nestjs/nest/badge.svg?branch=master#9" alt="Coverage" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Tech stack
 
-## Description
+- NestJS 10 and TypeScript
+- PostgreSQL through TypeORM
+- Passport authentication: local (email and password) for login, then JWT bearer tokens
+- `class-validator` for request validation
+- Swagger (OpenAPI) documentation through `@nestjs/swagger`
+- `jimp` to resize uploaded store photos
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+## Prerequisites
 
-## Installation
+- Node.js 20
+- [pnpm](https://pnpm.io/)
+- A running PostgreSQL instance. The TypeORM config doesn't pass a password, so the database user must be able to connect without one (for example, through `trust` auth locally).
+
+## Setup
 
 ```bash
-$ npm install
+pnpm install
 ```
 
-## Running the app
+Create a `.env.development.local` file in the project root. The app also falls back to `.env`.
+
+```dotenv
+NODE_ENV=development
+PORT=3000
+
+DATABASE_HOST=localhost
+DATABASE_PORT=5432
+DATABASE_USER=postgres
+DATABASE_NAME=learn_nest
+
+# express-session secret and cookie name
+SECRET=change-me
+KEY=session
+
+JWT_SECRET=change-me
+JWT_EXPIRES_IN=1d
+
+# Where resized store photos are written (served statically from public/)
+UPLOADS_FOLDER=public/uploads
+```
+
+When `NODE_ENV=development`, TypeORM synchronizes the database schema with the entities on startup. The project has no migrations.
+
+### Seed data
 
 ```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+pnpm build
+pnpm sample
 ```
 
-## Test
+This **drops all data** and fills the database with the sample tags, users, stores and reviews from `src/sample/`.
+
+## Running
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+pnpm start:dev     # watch mode
+pnpm start:debug   # watch mode with the debugger attached
+pnpm build && pnpm start:prod
 ```
 
-## Support
+The API listens on `PORT` (default `3000`). Files in `public/` are served from the root URL.
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+## API
 
-## Stay in touch
+Interactive Swagger docs are available at **`http://localhost:3000/docs`**.
 
-- Author - [Kamil Myśliwiec](https://kamilmysliwiec.com)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+| Method | Path              | Auth | Description                                            |
+| ------ | ----------------- | ---- | ------------------------------------------------------ |
+| POST   | `/auth/register`  |      | Register with `name`, `email` and `password` (min. 8 characters) |
+| POST   | `/auth/login`     |      | Log in with `email` and `password`; returns `{ access_token }` |
+| GET    | `/user/account`   | JWT  | Get the current user                                   |
+| GET    | `/stores?page=N`  |      | List stores, paginated                                 |
+| GET    | `/stores/:id`     |      | Get a store by UUID                                    |
+| POST   | `/stores`         | JWT  | Create a store (`multipart/form-data`, see below)      |
+| PATCH  | `/stores/:id`     | JWT  | Update a store (not implemented yet, see the backlog)  |
+| DELETE | `/stores/:id`     | JWT  | Delete a store                                         |
+
+For routes marked JWT, send an `Authorization: Bearer <access_token>` header.
+
+`POST /stores` takes these form fields: `name`, `description`, `address`, `tags` (a comma-separated list such as `coffee,wifi`) and `photo` (an image file). The photo is resized to 800px wide and saved to `UPLOADS_FOLDER`.
+
+Request bodies are validated: unknown fields are rejected, and invalid input returns `400 Bad Request`.
+
+## Development
+
+```bash
+pnpm lint      # ESLint with --fix
+pnpm format    # Prettier
+pnpm test      # unit tests
+pnpm test:e2e  # end-to-end tests
+pnpm test:cov  # coverage
+```
+
+Most of the unit tests are still the default Nest scaffolding and currently fail. They don't mock the repositories, and Jest can't resolve the absolute `src/...` imports.
 
 ## License
 
-Nest is [MIT licensed](LICENSE).
+UNLICENSED (private project).
