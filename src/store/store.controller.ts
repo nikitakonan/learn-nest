@@ -100,6 +100,8 @@ export class StoreController {
   }
 
   @Patch(':id')
+  @UseGuards(JwtAuthGuard)
+  @ApiAuth()
   @ApiBadRequest('id is not a valid UUID, or validation failed')
   @ApiNotFound('Store not found')
   update(
@@ -110,6 +112,8 @@ export class StoreController {
   }
 
   @Delete(':id')
+  @UseGuards(JwtAuthGuard)
+  @ApiAuth()
   @ApiBadRequest('id is not a valid UUID')
   @ApiNotFound('Store not found')
   remove(@Param('id', ParseUUIDPipe) id: string) {
