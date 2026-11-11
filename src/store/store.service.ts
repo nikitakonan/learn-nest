@@ -4,8 +4,8 @@ import { UpdateStoreDto } from './dto/update-store.dto';
 import { PageStoresDto } from './dto/page-stores.dto';
 import { Store } from './entities/store.entity';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, Like } from 'typeorm';
-import * as slug from 'slug';
+import { Repository, In, Like, Not } from 'typeorm';
+import slug from 'slug';
 import { Tag } from './entities/tag.entity';
 import { User } from 'src/user/entities/user.entity';
 import { Location } from './entities/Location';
@@ -32,20 +32,25 @@ export class StoreService {
     store.photo = photo;
     store.author = user;
 
-    const existingTags = await this.tagRepository.findBy({
-      name: In(createStoreDto.tags),
-    });
-    store.tags = existingTags;
-
-    const generatedSlug = slug(createStoreDto.name);
-    const storesWithSlug = await this.storeRepository.findBy({
-      slug: Like(`%${generatedSlug}%`),
-    });
-    store.slug = storesWithSlug.length
-      ? `${generatedSlug}-${storesWithSlug.length + 1}`
-      : generatedSlug;
+    store.tags = await this.findTags(createStoreDto.tags);
+    store.slug = await this.generateSlug(createStoreDto.name);
 
     return await this.storeRepository.save(store);
+  }
+
+  private findTags(names: string[]): Promise<Tag[]> {
+    return this.tagRepository.findBy({ name: In(names) });
+  }
+
+  private async generateSlug(name: string, excludeId?: string) {
+    const generatedSlug = slug(name);
+    const storesWithSlug = await this.storeRepository.findBy({
+      slug: Like(`%${generatedSlug}%`),
+      ...(excludeId && { id: Not(excludeId) }),
+    });
+    return storesWithSlug.length
+      ? `${generatedSlug}-${storesWithSlug.length + 1}`
+      : generatedSlug;
   }
 
   async findAll(page?: number): Promise<PageStoresDto> {
@@ -82,10 +87,38 @@ export class StoreService {
     return store;
   }
 
-  async update(id: string, updateStoreDto: UpdateStoreDto) {
-    await this.findOne(id);
-    // TODO
-    return `This action updates a #${id} store`;
+  async update(
+    id: string,
+    updateStoreDto: UpdateStoreDto,
+    photo?: string,
+  ): Promise<Store> {
+    const store = await this.storeRepository.findOne({
+      where: { id },
+      relations: ['tags', 'author'],
+    });
+    if (!store) {
+      throw new NotFoundException(`Store ${id} not found`);
+    }
+
+    const { name, description, address, tags } = updateStoreDto;
+    if (name !== undefined && name !== store.name) {
+      store.name = name;
+      store.slug = await this.generateSlug(name, id);
+    }
+    if (description !== undefined) {
+      store.description = description;
+    }
+    if (address !== undefined) {
+      store.location = { ...store.location, address };
+    }
+    if (tags !== undefined) {
+      store.tags = await this.findTags(tags);
+    }
+    if (photo) {
+      store.photo = photo;
+    }
+
+    return await this.storeRepository.save(store);
   }
 
   async remove(id: string): Promise<void> {

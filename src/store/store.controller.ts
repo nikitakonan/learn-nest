@@ -102,13 +102,41 @@ export class StoreController {
   @Patch(':id')
   @UseGuards(JwtAuthGuard)
   @ApiAuth()
-  @ApiBadRequest('id is not a valid UUID, or validation failed')
+  @ApiBadRequest(
+    'id is not a valid UUID, validation failed, or photo is not an image',
+  )
   @ApiNotFound('Store not found')
-  update(
+  @ApiConsumes('multipart/form-data', 'application/json')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+        description: { type: 'string' },
+        address: { type: 'string' },
+        tags: {
+          type: 'string',
+          description: 'Comma-separated list of tags',
+          example: 'coffee,wifi',
+        },
+        photo: { type: 'string', format: 'binary' },
+      },
+    },
+  })
+  @UseInterceptors(FileInterceptor('photo'))
+  async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() updateStoreDto: UpdateStoreDto,
+    @UploadedFile(
+      new ParseFilePipe({
+        fileIsRequired: false,
+        validators: [new FileTypeValidator({ fileType: 'image/*' })],
+      }),
+    )
+    file?: Express.Multer.File,
   ) {
-    return this.storeService.update(id, updateStoreDto);
+    const photo = await this.photoService.resizeAndUpload(file);
+    return this.storeService.update(id, updateStoreDto, photo);
   }
 
   @Delete(':id')
