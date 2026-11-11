@@ -93,6 +93,12 @@ export class StoreController {
     return this.storeService.findAll(page);
   }
 
+  @Get('slug/:slug')
+  @ApiNotFound('Store not found')
+  findBySlug(@Param('slug') slug: string) {
+    return this.storeService.findBySlug(slug);
+  }
+
   @Get(':id')
   @ApiBadRequest('id is not a valid UUID')
   @ApiNotFound('Store not found')

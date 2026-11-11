@@ -10,7 +10,7 @@ Features from `learn-node` that are still missing or incomplete in the NestJS re
 - [x] **2. Restrict store update/delete to the author**
   Any authenticated user can currently update or delete any store. Check that `req.user` is the store's `author` and return `403 Forbidden` otherwise.
 
-- [ ] **3. Get store by slug**
+- [x] **3. Get store by slug**
   The original `getStore` looked stores up by slug (`/stores/:slug`) and populated `author` and `reviews`. `GET /stores/:id` currently looks up by UUID with no relations. Add a slug lookup (e.g. `GET /stores/slug/:slug`, or accept either form) and load the `author`, `tags` and `reviews` relations.
 
 - [ ] **4. Reject out-of-range pages**

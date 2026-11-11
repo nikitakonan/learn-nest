@@ -87,9 +87,23 @@ export class StoreService {
   }
 
   async findOne(id: string): Promise<Store> {
-    const store = await this.storeRepository.findOneBy({ id });
+    const store = await this.storeRepository.findOne({
+      where: { id },
+      relations: ['tags', 'author'],
+    });
     if (!store) {
       throw new NotFoundException(`Store ${id} not found`);
+    }
+    return store;
+  }
+
+  async findBySlug(slug: string): Promise<Store> {
+    const store = await this.storeRepository.findOne({
+      where: { slug },
+      relations: ['tags', 'author'],
+    });
+    if (!store) {
+      throw new NotFoundException(`Store '${slug}' not found`);
     }
     return store;
   }
