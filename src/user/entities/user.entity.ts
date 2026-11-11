@@ -1,3 +1,4 @@
+import { Exclude } from 'class-transformer';
 import { Store } from '../../store/entities/store.entity';
 import {
   Column,
@@ -15,15 +16,18 @@ export class User {
   @Column({ unique: true })
   email: string;
 
+  @Exclude()
   @Column({ unique: true })
   password: string;
 
   @Column()
   name: string;
 
+  @Exclude()
   @Column({ nullable: true })
   resetPasswordToken?: string;
 
+  @Exclude()
   @Column({ nullable: true })
   resetPasswordExpires?: Date;
 
