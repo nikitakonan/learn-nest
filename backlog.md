@@ -13,7 +13,7 @@ Features from `learn-node` that are still missing or incomplete in the NestJS re
 - [x] **3. Get store by slug**
   The original `getStore` looked stores up by slug (`/stores/:slug`) and populated `author` and `reviews`. `GET /stores/:id` currently looks up by UUID with no relations. Add a slug lookup (e.g. `GET /stores/slug/:slug`, or accept either form) and load the `author`, `tags` and `reviews` relations.
 
-- [ ] **4. Reject out-of-range pages**
+- [x] **4. Reject out-of-range pages**
   `GET /stores?page=N` should return `400 Bad Request` ("No such page N") when the page is past the end, as the original did. The check is commented out in `StoreService.findAll`. Also reject `page < 1`.
 
 - [ ] **5. Top stores**

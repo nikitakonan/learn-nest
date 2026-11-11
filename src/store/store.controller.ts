@@ -88,7 +88,9 @@ export class StoreController {
 
   @Get()
   @ApiQuery({ name: 'page', required: false, type: Number })
-  @ApiBadRequest('page is not a number')
+  @ApiBadRequest(
+    'page is not a number, is less than 1, or is past the last page',
+  )
   findAll(@Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number) {
     return this.storeService.findAll(page);
   }

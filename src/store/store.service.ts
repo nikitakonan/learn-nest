@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -60,7 +61,10 @@ export class StoreService {
       : generatedSlug;
   }
 
-  async findAll(page?: number): Promise<PageStoresDto> {
+  async findAll(page = 1): Promise<PageStoresDto> {
+    if (page < 1) {
+      throw new BadRequestException('page must be 1 or greater');
+    }
     const limit = 4;
     const skip = page * limit - limit;
 
@@ -73,9 +77,10 @@ export class StoreService {
 
     const pages = Math.ceil(count / limit);
 
-    // if (!stores.length && skip) {
-    //   throw new ServerError(`No such page ${page}`, 400);
-    // }
+    // Page 1 of an empty list is fine; any later page with no stores is not.
+    if (!stores.length && skip) {
+      throw new BadRequestException(`No such page ${page}`);
+    }
     return {
       data: stores,
       paging: {
