@@ -25,7 +25,7 @@ Features from `learn-node` that are still missing or incomplete in the NestJS re
 - [x] **7. Store search**
   Add `GET /stores/search?q=` (original: `GET /search`). Search store name and description, return at most 5 results ordered by relevance. Use `ILIKE` or Postgres full-text search in place of Mongo's `$text`.
 
-- [ ] **8. Store coordinates**
+- [x] **8. Store coordinates**
   `Location.coordinates` exists as a `point` column but is never set. Accept `lat`/`lng` in `CreateStoreDto`/`UpdateStoreDto` (or geocode the address) and store them, so that geo search (task 9) has data to query.
 
 - [ ] **9. Stores near a location**

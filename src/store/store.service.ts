@@ -38,6 +38,7 @@ export class StoreService {
     const store = new Store();
     store.location = new Location();
     store.location.address = createStoreDto.address;
+    store.location.coordinates = [createStoreDto.lng, createStoreDto.lat];
     store.description = createStoreDto.description;
     store.name = createStoreDto.name;
     store.photo = photo;
@@ -215,9 +216,13 @@ export class StoreService {
     user: User,
     file?: Express.Multer.File,
   ): Promise<Store> {
+    const { name, description, address, lat, lng, tags } = updateStoreDto;
+    if ((lat === undefined) !== (lng === undefined)) {
+      throw new BadRequestException('lat and lng must be sent together');
+    }
+
     const store = await this.findOwnedStore(id, user, ['tags', 'author']);
 
-    const { name, description, address, tags } = updateStoreDto;
     if (name !== undefined && name !== store.name) {
       store.name = name;
       store.slug = await this.generateSlug(name, id);
@@ -227,6 +232,9 @@ export class StoreService {
     }
     if (address !== undefined) {
       store.location = { ...store.location, address };
+    }
+    if (lat !== undefined) {
+      store.location = { ...store.location, coordinates: [lng, lat] };
     }
     if (tags !== undefined) {
       store.tags = await this.findTags(tags);

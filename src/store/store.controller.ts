@@ -61,11 +61,13 @@ export class StoreController {
   @ApiBody({
     schema: {
       type: 'object',
-      required: ['name', 'address', 'tags', 'photo'],
+      required: ['name', 'address', 'lat', 'lng', 'tags', 'photo'],
       properties: {
         name: { type: 'string' },
         description: { type: 'string' },
         address: { type: 'string' },
+        lat: { type: 'number', example: 43.2557 },
+        lng: { type: 'number', example: -79.8711 },
         tags: {
           type: 'string',
           description: 'Comma-separated list of tags',
@@ -154,6 +156,8 @@ export class StoreController {
         name: { type: 'string' },
         description: { type: 'string' },
         address: { type: 'string' },
+        lat: { type: 'number', example: 43.2557 },
+        lng: { type: 'number', example: -79.8711 },
         tags: {
           type: 'string',
           description: 'Comma-separated list of tags',

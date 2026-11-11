@@ -61,7 +61,10 @@ async function addStores() {
     stores.map((data) => {
       const location = new Location();
       location.address = data.location.address;
-      location.coordinates = `(${data.location.coordinates[0]},${data.location.coordinates[1]})`;
+      location.coordinates = [
+        data.location.coordinates[0],
+        data.location.coordinates[1],
+      ];
       return {
         slug: data.slug,
         name: data.name,
