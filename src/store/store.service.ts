@@ -78,7 +78,7 @@ export class StoreService {
     return this.storeRepository.findOneBy({ id });
   }
 
-  update(id: number, updateStoreDto: UpdateStoreDto) {
+  update(id: string, updateStoreDto: UpdateStoreDto) {
     return `This action updates a #${id} store`;
   }
 

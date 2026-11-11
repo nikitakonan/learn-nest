@@ -16,8 +16,7 @@ export class AuthController {
   }
 
   @Post('register')
-  // TODO Validation
   async register(@Body() user: RegisterUserDto) {
-    this.authService.register(user);
+    await this.authService.register(user);
   }
 }
