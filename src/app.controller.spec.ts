@@ -1,22 +1,65 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { AppController } from './app.controller';
-import { AppService } from './app.service';
+import { ServiceUnavailableException } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { DataSource } from 'typeorm';
+import { AppController, HEALTH_DB_TIMEOUT_MS } from './app.controller';
 
 describe('AppController', () => {
-  let appController: AppController;
+  let controller: AppController;
+  let query: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
-    const app: TestingModule = await Test.createTestingModule({
+    query = vi.fn().mockResolvedValue([{ '?column?': 1 }]);
+    const moduleRef = await Test.createTestingModule({
       controllers: [AppController],
-      providers: [AppService],
+      providers: [{ provide: DataSource, useValue: { query } }],
     }).compile();
 
-    appController = app.get<AppController>(AppController);
+    controller = moduleRef.get(AppController);
   });
 
-  describe('root', () => {
-    it('should return "Hello World!"', () => {
-      expect(appController.getHello()).toBe('Hello World!');
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  describe('health', () => {
+    it('reports ok when the database answers', async () => {
+      await expect(controller.health()).resolves.toEqual({ status: 'ok' });
+      expect(query).toHaveBeenCalledWith('SELECT 1');
+    });
+
+    it('returns 503 when the database query fails', async () => {
+      query.mockRejectedValue(new Error('ECONNREFUSED'));
+
+      await expect(controller.health()).rejects.toThrow(
+        new ServiceUnavailableException('Database is unreachable'),
+      );
+    });
+
+    it('returns 503 when the database does not answer in time', async () => {
+      vi.useFakeTimers();
+      query.mockReturnValue(new Promise(() => {}));
+
+      const result = controller.health();
+      const assertion = expect(result).rejects.toBeInstanceOf(
+        ServiceUnavailableException,
+      );
+      await vi.advanceTimersByTimeAsync(HEALTH_DB_TIMEOUT_MS);
+
+      await assertion;
+    });
+
+    it('waits for a slow but working database up to the timeout', async () => {
+      vi.useFakeTimers();
+      query.mockReturnValue(
+        new Promise((resolve) =>
+          setTimeout(() => resolve([]), HEALTH_DB_TIMEOUT_MS - 1),
+        ),
+      );
+
+      const result = controller.health();
+      await vi.advanceTimersByTimeAsync(HEALTH_DB_TIMEOUT_MS - 1);
+
+      await expect(result).resolves.toEqual({ status: 'ok' });
     });
   });
 });
