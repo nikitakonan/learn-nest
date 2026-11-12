@@ -18,7 +18,8 @@ export class Review {
   @JoinColumn({ name: 'author' })
   author: User;
 
-  @ManyToOne(() => Store)
+  // Deleting a store deletes its reviews.
+  @ManyToOne(() => Store, (store) => store.reviews, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'store' })
   store: Store;
 

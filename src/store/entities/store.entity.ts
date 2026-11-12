@@ -8,11 +8,13 @@ import {
   Unique,
   ManyToOne,
   ManyToMany,
+  OneToMany,
   JoinColumn,
   JoinTable,
 } from 'typeorm';
 import { Tag } from './tag.entity';
 import { Location } from './Location';
+import { Review } from '../../review/entities/review.entity';
 
 @Entity()
 @Unique(['id', 'slug'])
@@ -46,4 +48,7 @@ export class Store {
 
   @Column(() => Location, { prefix: false })
   location: Location;
+
+  @OneToMany(() => Review, (review) => review.store)
+  reviews: Review[];
 }

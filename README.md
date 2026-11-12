@@ -106,11 +106,11 @@ Interactive Swagger docs are available at **`http://localhost:3000/docs`**.
 | GET    | `/stores/search?q=`          |      | Full-text search on name and description, up to 5 results; partial words match |
 | GET    | `/stores/near?lat=&lng=`     |      | Up to 10 stores within 10 km, closest first |
 | GET    | `/stores/top`                |      | Top 8 stores by average rating (stores with 2+ reviews) |
-| GET    | `/stores/slug/:slug`         |      | Get a store by slug |
-| GET    | `/stores/:id`                |      | Get a store by UUID |
+| GET    | `/stores/slug/:slug`         |      | Get a store by slug, with its tags, author and reviews |
+| GET    | `/stores/:id`                |      | Get a store by UUID, with its tags, author and reviews |
 | POST   | `/stores`                    | JWT  | Create a store (`multipart/form-data`, see below) |
 | PATCH  | `/stores/:id`                | JWT  | Update a store; author only. Send only the fields to change |
-| DELETE | `/stores/:id`                | JWT  | Delete a store; author only |
+| DELETE | `/stores/:id`                | JWT  | Delete a store and its reviews; author only |
 | POST   | `/stores/:id/heart`          | JWT  | Heart a store, or unheart it if already hearted; returns `{ hearted, hearts }` |
 | POST   | `/stores/:id/reviews`        | JWT  | Review a store: `{ text, rating }`, rating a whole number from 1 to 5 |
 | GET    | `/tags`                      |      | All tags with store counts, and all stores |

@@ -10,7 +10,7 @@ import { UpdateStoreDto } from './dto/update-store.dto';
 import { PageStoresDto } from './dto/page-stores.dto';
 import { Store } from './entities/store.entity';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, Like, Not } from 'typeorm';
+import { FindOptionsWhere, Repository, In, Like, Not } from 'typeorm';
 import slug = require('slug');
 import { Tag } from './entities/tag.entity';
 import { User } from 'src/user/entities/user.entity';
@@ -208,10 +208,7 @@ export class StoreService {
   }
 
   async findOne(id: string): Promise<Store> {
-    const store = await this.storeRepository.findOne({
-      where: { id },
-      relations: ['tags', 'author'],
-    });
+    const store = await this.findOneWithDetails({ id });
     if (!store) {
       throw new NotFoundException(`Store ${id} not found`);
     }
@@ -225,14 +222,20 @@ export class StoreService {
   }
 
   async findBySlug(slug: string): Promise<Store> {
-    const store = await this.storeRepository.findOne({
-      where: { slug },
-      relations: ['tags', 'author'],
-    });
+    const store = await this.findOneWithDetails({ slug });
     if (!store) {
       throw new NotFoundException(`Store '${slug}' not found`);
     }
     return store;
+  }
+
+  /** A single store with its tags, author and reviews (newest first). */
+  private findOneWithDetails(where: FindOptionsWhere<Store>) {
+    return this.storeRepository.findOne({
+      where,
+      relations: ['tags', 'author', 'reviews', 'reviews.author'],
+      order: { reviews: { created: 'DESC' } },
+    });
   }
 
   async update(
