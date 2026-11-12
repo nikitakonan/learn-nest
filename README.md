@@ -112,6 +112,7 @@ Interactive Swagger docs are available at **`http://localhost:3000/docs`**.
 | PATCH  | `/stores/:id`                | JWT  | Update a store; author only. Send only the fields to change |
 | DELETE | `/stores/:id`                | JWT  | Delete a store; author only |
 | POST   | `/stores/:id/heart`          | JWT  | Heart a store, or unheart it if already hearted; returns `{ hearted, hearts }` |
+| POST   | `/stores/:id/reviews`        | JWT  | Review a store: `{ text, rating }`, rating a whole number from 1 to 5 |
 | GET    | `/tags`                      |      | All tags with store counts, and all stores |
 | GET    | `/tags/:tag`                 |      | All tags with store counts, and the stores with that tag |
 

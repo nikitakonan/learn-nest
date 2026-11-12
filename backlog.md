@@ -41,7 +41,7 @@ Features from `learn-node` that are still missing or incomplete in the NestJS re
 
 ## Reviews
 
-- [ ] **12. Add a review**
+- [x] **12. Add a review**
   `ReviewController` and `ReviewService` are empty. Add `POST /stores/:id/reviews` (authenticated, original: `POST /reviews/:id`) with a `CreateReviewDto` (`text`: required string, `rating`: integer 1–5). Set `author` from the current user and `store` from the route param, and return `404` if the store doesn't exist.
 
 - [ ] **13. Return reviews with a store**

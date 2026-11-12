@@ -12,5 +12,6 @@ import { UserModule } from '../user/user.module';
   imports: [TypeOrmModule.forFeature([Store, Tag]), UserModule],
   controllers: [StoreController, TagController],
   providers: [StoreService, PhotoService],
+  exports: [StoreService],
 })
 export class StoreModule {}
