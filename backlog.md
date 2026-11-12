@@ -66,7 +66,7 @@ Features from `learn-node` that are still missing or incomplete in the NestJS re
 - [x] **18. Match the original login response**
   The original v2 login returned `expiresIn`, `issued` and `user { id, name, email, hearts }` along with the token. Nest returns only `access_token`. Add the user info (and expiry) to the response if the frontend uses it.
 
-- [ ] **19. Confirm password on register**
+- [x] **19. Confirm password on register**
   The original registration required `password-confirm` to equal `password`. Add a `passwordConfirm` field to `RegisterUserDto` and check that it matches. Also return `400` with a clear message when the email is already registered, instead of a database error.
 
 - [ ] **20. Remove the unique constraint on `User.password`**

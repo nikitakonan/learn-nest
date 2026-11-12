@@ -17,6 +17,7 @@ import {
 } from '@nestjs/swagger';
 import {
   ApiBadRequest,
+  ApiConflict,
   ApiServerError,
 } from '../common/decorators/api-errors.decorator';
 import { ErrorResponseDto } from '../common/dto/error-response.dto';
@@ -89,7 +90,8 @@ export class AuthController {
   }
 
   @Post('register')
-  @ApiBadRequest('Validation failed')
+  @ApiBadRequest('Validation failed, or the passwords do not match')
+  @ApiConflict('That email is already registered')
   async register(@Body() user: RegisterUserDto) {
     await this.authService.register(user);
   }

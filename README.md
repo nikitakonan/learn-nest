@@ -110,7 +110,7 @@ Interactive Swagger docs are available at **`http://localhost:3000/docs`**.
 
 | Method | Path                         | Auth | Description |
 | ------ | ---------------------------- | ---- | ----------- |
-| POST   | `/auth/register`             |      | Register with `name`, `email` and `password` (min. 8 characters) |
+| POST   | `/auth/register`             |      | Register with `name`, `email`, `password` (min. 8 characters) and `passwordConfirm`; 409 if the email is taken |
 | POST   | `/auth/login`                |      | Log in with `email` and `password`; returns `{ access_token, expiresIn, issued, user: { id, name, email, hearts } }` |
 | POST   | `/auth/forgot`               |      | Email a password reset link valid for 1 hour; same response whether or not the email is registered |
 | GET    | `/auth/reset/:token`         |      | Check that a password reset token is valid |

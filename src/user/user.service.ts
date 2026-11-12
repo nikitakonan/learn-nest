@@ -1,5 +1,6 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import { MoreThan, QueryFailedError, Repository } from 'typeorm';
+import { MoreThan, Repository } from 'typeorm';
+import { isUniqueViolation } from '../common/database/is-unique-violation';
 import { User } from './entities/user.entity';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Store } from '../store/entities/store.entity';
@@ -27,8 +28,20 @@ export class UserService {
     return this.userRepository.findOneBy({ id });
   }
 
+  /** Saves a new user. Throws 409 if the email is already registered. */
   async create(user: User) {
-    return this.userRepository.save(user);
+    if (await this.findByEmail(user.email)) {
+      throw new ConflictException('That email is already registered');
+    }
+    try {
+      return await this.userRepository.save(user);
+    } catch (error) {
+      // Another request registered the same email after the check above.
+      if (isUniqueViolation(error)) {
+        throw new ConflictException('That email is already registered');
+      }
+      throw error;
+    }
   }
 
   /** Stores the hash of a password reset token and when it expires. */
@@ -84,10 +97,7 @@ export class UserService {
       await this.userRepository.update(user.id, changes);
     } catch (error) {
       // Another request took the email between the check above and this update.
-      if (
-        error instanceof QueryFailedError &&
-        error.driverError?.code === '23505'
-      ) {
+      if (isUniqueViolation(error)) {
         throw new ConflictException('That email is already in use');
       }
       throw error;
