@@ -13,6 +13,9 @@ const RESET_TOKEN_TTL_MS = 60 * 60 * 1000;
 
 const hashPassword = (password: string) => bcrypt.hash(password, 10);
 
+// Created once, with the same cost as real hashes, for login timing (see validateUser).
+const DUMMY_PASSWORD_HASH = hashPassword(randomBytes(16).toString('hex'));
+
 export const hashResetToken = (token: string) =>
   createHash('sha256').update(token).digest('hex');
 
@@ -120,8 +123,13 @@ export class AuthService {
     password: string,
   ): Promise<RequestUser | null> {
     const user = await this.userService.findByEmail(email);
-    const passwordMatch = await this.passworMatch(password, user.password);
-    if (passwordMatch) {
+    // Compare against a dummy hash for unknown emails, so the response takes
+    // as long as for a wrong password and doesn't reveal which emails exist.
+    const passwordMatch = await this.passwordMatch(
+      password,
+      user?.password ?? (await DUMMY_PASSWORD_HASH),
+    );
+    if (user && passwordMatch) {
       return {
         id: user.id,
         name: user.name,
@@ -131,7 +139,7 @@ export class AuthService {
     return null;
   }
 
-  async passworMatch(password: string, hash: string): Promise<boolean> {
+  async passwordMatch(password: string, hash: string): Promise<boolean> {
     return await bcrypt.compare(password, hash);
   }
 }
