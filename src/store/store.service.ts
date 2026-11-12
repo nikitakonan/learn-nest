@@ -4,14 +4,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Express } from 'express';
 import { CreateStoreDto } from './dto/create-store.dto';
 import { UpdateStoreDto } from './dto/update-store.dto';
 import { PageStoresDto } from './dto/page-stores.dto';
 import { Store } from './entities/store.entity';
 import { InjectRepository } from '@nestjs/typeorm';
 import { FindOptionsWhere, Repository, In, Like, Not } from 'typeorm';
-import slug = require('slug');
+import slug from 'slug';
 import { Tag } from './entities/tag.entity';
 import { User } from '../user/entities/user.entity';
 import { Location } from './entities/Location';

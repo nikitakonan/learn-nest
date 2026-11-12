@@ -24,7 +24,7 @@ import { ErrorResponseDto } from '../common/dto/error-response.dto';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterUserDto } from './dto/register-user.dto';
-import { Request } from 'express';
+import type { Request } from 'express';
 import { RequestUser } from './entities/request-user';
 import { LocalAuthGuard } from './local-auth.guard';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';

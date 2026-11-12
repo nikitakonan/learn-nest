@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Express } from 'express';
 import * as jimp from 'jimp';
 import * as uuid from 'uuid';
 

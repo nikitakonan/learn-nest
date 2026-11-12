@@ -17,15 +17,19 @@ pnpm build                     # nest build -> dist/
 pnpm lint                      # eslint --fix over src/ and test/
 pnpm format                    # prettier (single quotes, trailing commas)
 pnpm test                      # unit tests (*.spec.ts under src/)
-pnpm test -- store/store.service.spec.ts   # run one spec file (path is relative to rootDir=src)
-pnpm test -t "StoreService"                # run tests by name (no `--`: pnpm would pass it through)
+pnpm test store/store.service   # run spec files whose path contains this filter (no `--`)
+pnpm test -t "StoreService"     # run tests by name
 pnpm test:e2e                  # test/*.e2e-spec.ts
 pnpm build && pnpm sample      # wipe the DB and seed it from src/sample/ (runs dist/sample/index.js)
 ```
 
-The existing `*.spec.ts` files are unmodified Nest scaffolding, and most of them currently fail. They don't provide mocked repositories. Don't treat these failures as regressions.
+Tests run on Vitest ([vitest.config.mts](vitest.config.mts), with [vitest.config.e2e.mts](vitest.config.e2e.mts) for e2e) and use globals (`describe`, `it`, `vi`). TypeScript is compiled by SWC through `unplugin-swc`, because Vite's default esbuild doesn't emit the decorator metadata that Nest's constructor injection needs. Since SWC compiles each file in isolation:
+- Import type-only packages with `import type` (e.g. `import type { Request } from 'express'`). Otherwise decorator metadata keeps a runtime import of a package that may not be installed.
+- Don't use `import x = require('...')`; it fails when compiled as ESM. Use a default import.
 
-The Nest 12 packages are ESM-only. The CommonJS app loads them through Node's `require(esm)`, and Jest 30 does the same only with `--experimental-vm-modules`, which the `test*` scripts pass. Run Jest through those scripts, not `npx jest`.
+`src/auth/auth.service.spec.ts` shows the pattern for service tests: `Test.createTestingModule` with `useValue` mocks for collaborators.
+
+The Nest 12 packages are ESM-only. The CommonJS app loads them through Node's `require(esm)`; Vitest loads them natively.
 
 ## Environment
 
@@ -59,5 +63,5 @@ The database needs the `postgis` and `uuid-ossp` extensions. TypeORM tries `CREA
   - `Location` is an embedded column (`@Column(() => Location, { prefix: false })`), not a separate table.
   - `location.coordinates` is a PostGIS `geography(Point, 4326)` column with a spatial index. TypeORM reads and writes it as GeoJSON, and a transformer exposes it as `[lng, lat]`, the order learn-node used. In raw SQL, build points with `ST_SetSRID(ST_MakePoint(lng, lat), 4326)::geography`; geography distances are in meters.
 - **Imports:** use relative imports. There is no `baseUrl` or `paths` alias, so absolute `src/...` imports don't resolve.
-- **TypeScript 6:** `types` in `tsconfig.json` lists the global type packages explicitly (`node`, `jest`, `multer`), because TS 6 no longer loads every `@types/*` package automatically. Add new ambient types such as `Express.Multer` there. `esModuleInterop` is always on, so import callable CommonJS modules as default imports (`import request from 'supertest'`).
+- **TypeScript 6:** `types` in `tsconfig.json` lists the global type packages explicitly (`node`, `vitest/globals`, `multer`), because TS 6 no longer loads every `@types/*` package automatically. Add new ambient types such as `Express.Multer` there. `esModuleInterop` is always on, so import callable CommonJS modules as default imports (`import request from 'supertest'`).
 - **TypeScript strictness is relaxed:** `strictNullChecks` and `noImplicitAny` are off.
