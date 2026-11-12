@@ -1,9 +1,4 @@
-import {
-  ClassSerializerInterceptor,
-  MiddlewareConsumer,
-  Module,
-  NestModule,
-} from '@nestjs/common';
+import { ClassSerializerInterceptor, Module } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -17,13 +12,6 @@ import { User } from './user/entities/user.entity';
 import { Review } from './review/entities/review.entity';
 import { Tag } from './store/entities/tag.entity';
 import { AuthModule } from './auth/auth.module';
-import * as session from 'express-session';
-import * as passport from 'passport';
-import { TypeormStore } from 'connect-typeorm';
-import { Session } from './session/session.entity';
-import { DataSource } from 'typeorm';
-import { SessionModule } from './session/session.module';
-import * as cookieParser from 'cookie-parser';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { join } from 'path';
 
@@ -33,7 +21,6 @@ import { join } from 'path';
     StoreModule,
     ReviewModule,
     AuthModule,
-    SessionModule,
     ConfigModule.forRoot({
       envFilePath: ['.env.development.local', '.env'],
       isGlobal: true,
@@ -49,7 +36,7 @@ import { join } from 'path';
         port: config.get<number>('DATABASE_PORT'),
         username: config.get<string>('DATABASE_USER'),
         database: config.get<string>('DATABASE_NAME'),
-        entities: [Store, Tag, User, Review, Session],
+        entities: [Store, Tag, User, Review],
         synchronize: config.get('NODE_ENV') === 'development',
       }),
       inject: [ConfigService],
@@ -62,28 +49,4 @@ import { join } from 'path';
     { provide: APP_INTERCEPTOR, useClass: ClassSerializerInterceptor },
   ],
 })
-export class AppModule implements NestModule {
-  constructor(
-    private configService: ConfigService,
-    private dataSource: DataSource,
-  ) {}
-
-  configure(consumer: MiddlewareConsumer) {
-    consumer
-      .apply(
-        cookieParser(),
-        session({
-          secret: this.configService.get('SECRET'),
-          name: this.configService.get('KEY'),
-          resave: false,
-          saveUninitialized: false,
-          store: new TypeormStore({ cleanupLimit: 2, ttl: 86400 }).connect(
-            this.dataSource.getRepository(Session),
-          ),
-        }),
-        passport.initialize(),
-        passport.session(),
-      )
-      .forRoutes('*');
-  }
-}
+export class AppModule {}

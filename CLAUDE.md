@@ -30,7 +30,6 @@ The existing `*.spec.ts` files are unmodified Nest scaffolding, and most of them
 Config is loaded through `ConfigModule` (global) from `.env.development.local`, then `.env`. The variables used are:
 - `PORT`, `NODE_ENV`
 - `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_USER`, `DATABASE_NAME`
-- `SECRET`, `KEY`: the express-session secret and cookie name
 - `JWT_SECRET`, `JWT_EXPIRES_IN`
 - `UPLOADS_FOLDER`: where resized store photos are written, normally inside `public/uploads`
 - `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASS`, `MAIL_FROM`: SMTP for `MailService`. Without `MAIL_HOST`, emails are logged instead of sent, and only the subject is logged in production
@@ -42,11 +41,11 @@ The database needs the `postgis` and `uuid-ossp` extensions. TypeORM tries `CREA
 
 ## Architecture
 
-- **Modules:** `store`, `review`, `user` and `auth` are feature modules. `session` exists only to register the `Session` entity. When you add an entity, also add it to the `entities` array in [src/app.module.ts](src/app.module.ts), and to [src/sample/index.ts](src/sample/index.ts) if the seed script needs it. Both lists are maintained by hand.
+- **Modules:** `store`, `review`, `user` and `auth` are feature modules. When you add an entity, also add it to the `entities` array in [src/app.module.ts](src/app.module.ts), and to [src/sample/index.ts](src/sample/index.ts) if the seed script needs it. Both lists are maintained by hand.
 - **Auth is JWT-based:**
   - `POST /auth/login` uses `LocalAuthGuard` (passport-local, which validates the email and bcrypt password) and returns `{ access_token, expiresIn, issued, user }`, where `user.hearts` is the list of hearted store IDs. `POST /auth/reset/:token` returns the same thing.
   - Protected routes use `JwtAuthGuard` (bearer token). `JwtStrategy.validate` loads the full `User` entity into `req.user`.
-  - `AppModule.configure` also wires up express-session with a TypeORM-backed store, plus `passport.session()`. This is legacy, and the API itself does not rely on sessions.
+  - There are no server-side sessions or cookies; auth is stateless.
 - **Validation:** a global `ValidationPipe` is configured with `whitelist`, `forbidNonWhitelisted` and `transform`. DTOs use class-validator. Unknown body fields are rejected with 400.
 - **Swagger:**
   - The `@nestjs/swagger` CLI plugin is enabled in `nest-cli.json` with `classValidatorShim` and `introspectComments`, so DTO properties are documented automatically.

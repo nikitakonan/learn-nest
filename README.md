@@ -58,10 +58,6 @@ DATABASE_PORT=5432
 DATABASE_USER=postgres
 DATABASE_NAME=learn_nest
 
-# express-session secret and cookie name
-SECRET=change-me
-KEY=session
-
 JWT_SECRET=change-me
 JWT_EXPIRES_IN=1d
 
