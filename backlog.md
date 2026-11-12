@@ -21,12 +21,27 @@ Follow-ups found while porting `learn-node`. All features from the original are 
 - [ ] **5. Make hearting safe against double requests**
   If two `POST /stores/:id/heart` requests for the same store arrive at the same moment, both can see "not hearted" and try to add it. The second then fails with a 500 on the `user_hearts_store` primary key. In `UserService.toggleHeart()`, insert with `ON CONFLICT DO NOTHING`, or catch the unique violation (`isUniqueViolation`) and treat the store as hearted.
 
+- [ ] **9. Generate store slugs that can't collide**
+  `StoreService.generateSlug()` counts the stores whose slug contains the new one (`LIKE %slug%`) and appends count + 1. That number can already be taken: if `coffee-corner` and `coffee-corner-2` exist and `coffee-corner` is deleted, the next "Coffee Corner" gets `coffee-corner-2` again and the save fails with a 500 on the unique `slug` constraint. The substring match also counts unrelated slugs (`tea` matches `green-tea-house`). Match only `slug` and `slug-<n>` and use the highest `n` + 1, and retry on a unique violation (`isUniqueViolation`) to cover concurrent creates.
+
 ## Performance
 
 - [ ] **6. Index store search**
   `GET /stores/search` builds `to_tsvector` for every store on every request. When the data grows, add a GIN index on the same weighted name and description expression. Alternatively, add a stored generated `tsvector` column with a GIN index and query that column.
 
+## Uploads
+
+- [ ] **10. Don't enlarge small store photos**
+  `PhotoService.resizeAndUpload()` resizes every photo to 800px wide, so a 400px upload is scaled up to 800px: a bigger file with no extra detail. Decide whether that's wanted. If not, resize only photos wider than 800px and save smaller ones as they are. Update the "enlarges a photo narrower than 800px" test in `photo.service.spec.ts` to match.
+
 ## Tests
 
 - [ ] **7. Fix the unit tests**
-  Most `*.spec.ts` files are unchanged Nest scaffolding and fail. Jest can't resolve the absolute `src/...` imports (add a `moduleNameMapper`, or switch those imports to relative ones), and the specs don't provide mocked repositories or services. Then add real tests for the logic added during the port: store update and ownership, paging, search input handling, hearts, password reset, and duplicate-email handling.
+  Most `*.spec.ts` files are unchanged Nest scaffolding and fail, because they don't provide mocked repositories or services. Then add real tests for the logic added during the port: store update and ownership, paging, search input handling, hearts, password reset, and duplicate-email handling.
+
+## Database
+
+- [ ] **8. Replace or harden TypeORM**
+  TypeORM is the weakest part of the stack: it's slow-moving, PostGIS needs a hand-written transformer, and the schema comes from `synchronize` with no migrations. Decide between two paths:
+  - Keep TypeORM, add migrations (`typeorm migration:generate`) and turn `synchronize` off everywhere.
+  - Move to Drizzle or Prisma. Compare how each handles PostGIS `geography` columns, full-text search and the raw spatial queries in `StoreService` before choosing.
