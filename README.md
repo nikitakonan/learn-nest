@@ -67,6 +67,18 @@ JWT_EXPIRES_IN=1d
 
 # Where resized store photos are written (served statically from public/)
 UPLOADS_FOLDER=public/uploads
+
+# SMTP server for outgoing email (password reset). Without MAIL_HOST, emails
+# are written to the app log instead (only the subject when NODE_ENV=production).
+MAIL_HOST=smtp.mailtrap.io
+MAIL_PORT=2525
+MAIL_USER=
+MAIL_PASS=
+MAIL_FROM="Learn Nest <noreply@example.com>"
+
+# Base URL of the page that handles password reset links; the token is appended
+# as the last path segment. Defaults to http://localhost:$PORT/auth/reset.
+PASSWORD_RESET_URL=http://localhost:3000/auth/reset
 ```
 
 When `NODE_ENV=development`, TypeORM synchronizes the database schema with the entities on startup. The project has no migrations.
@@ -100,6 +112,7 @@ Interactive Swagger docs are available at **`http://localhost:3000/docs`**.
 | ------ | ---------------------------- | ---- | ----------- |
 | POST   | `/auth/register`             |      | Register with `name`, `email` and `password` (min. 8 characters) |
 | POST   | `/auth/login`                |      | Log in with `email` and `password`; returns `{ access_token }` |
+| POST   | `/auth/forgot`               |      | Email a password reset link valid for 1 hour; same response whether or not the email is registered |
 | GET    | `/user/account`              | JWT  | Get the current user |
 | PATCH  | `/user/account`              | JWT  | Update the current user's `name` and/or `email`; 409 if the email is taken |
 | GET    | `/user/hearts`               | JWT  | The stores the current user has hearted |

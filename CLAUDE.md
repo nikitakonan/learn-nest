@@ -33,6 +33,8 @@ Config is loaded through `ConfigModule` (global) from `.env.development.local`, 
 - `SECRET`, `KEY`: the express-session secret and cookie name
 - `JWT_SECRET`, `JWT_EXPIRES_IN`
 - `UPLOADS_FOLDER`: where resized store photos are written, normally inside `public/uploads`
+- `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASS`, `MAIL_FROM`: SMTP for `MailService`. Without `MAIL_HOST`, emails are logged instead of sent, and only the subject is logged in production
+- `PASSWORD_RESET_URL`: the base URL for reset links; the token is appended as the last path segment
 
 TypeORM `synchronize` is enabled only when `NODE_ENV=development`. There are no migrations, and the schema comes from the entities.
 

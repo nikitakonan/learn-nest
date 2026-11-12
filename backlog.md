@@ -52,7 +52,7 @@ Features from `learn-node` that are still missing or incomplete in the NestJS re
 - [x] **14. Update account**
   Add `PATCH /user/account` (authenticated, original: `POST /account`) to update the current user's `name` and `email`. Validate the email and return `400` (or `409`) if it is already taken.
 
-- [ ] **15. Forgot password**
+- [x] **15. Forgot password**
   Add `POST /auth/forgot` with `{ email }`. Generate a random `resetPasswordToken`, set `resetPasswordExpires` to one hour from now, and email a reset link. Needs a mail service (the original used `handlers/mail.ts`). Return the same response whether or not the email exists, so that the endpoint can't be used to find out which emails are registered.
 
 - [ ] **16. Reset password**

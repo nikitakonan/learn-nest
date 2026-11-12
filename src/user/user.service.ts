@@ -31,6 +31,18 @@ export class UserService {
     return this.userRepository.save(user);
   }
 
+  /** Stores the hash of a password reset token and when it expires. */
+  async setPasswordResetToken(
+    userId: string,
+    tokenHash: string,
+    expires: Date,
+  ): Promise<void> {
+    await this.userRepository.update(userId, {
+      resetPasswordToken: tokenHash,
+      resetPasswordExpires: expires,
+    });
+  }
+
   async updateAccount(
     user: User,
     updateAccountDto: UpdateAccountDto,
