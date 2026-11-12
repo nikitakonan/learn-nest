@@ -101,6 +101,7 @@ Interactive Swagger docs are available at **`http://localhost:3000/docs`**.
 | POST   | `/auth/register`             |      | Register with `name`, `email` and `password` (min. 8 characters) |
 | POST   | `/auth/login`                |      | Log in with `email` and `password`; returns `{ access_token }` |
 | GET    | `/user/account`              | JWT  | Get the current user |
+| GET    | `/user/hearts`               | JWT  | The stores the current user has hearted |
 | GET    | `/stores?page=N`             |      | List stores, 4 per page; 400 if the page doesn't exist |
 | GET    | `/stores/search?q=`          |      | Full-text search on name and description, up to 5 results; partial words match |
 | GET    | `/stores/near?lat=&lng=`     |      | Up to 10 stores within 10 km, closest first |

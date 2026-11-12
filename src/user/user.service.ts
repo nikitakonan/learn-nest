@@ -23,6 +23,16 @@ export class UserService {
     return this.userRepository.save(user);
   }
 
+  /** The stores the user has hearted, newest store first. */
+  async findHeartedStores(userId: string): Promise<Store[]> {
+    const user = await this.userRepository.findOne({
+      where: { id: userId },
+      relations: ['hearts', 'hearts.tags', 'hearts.author'],
+      order: { hearts: { created: 'DESC' } },
+    });
+    return user?.hearts ?? [];
+  }
+
   /** Hearts the store, or unhearts it if the user has already hearted it. */
   async toggleHeart(userId: string, storeId: string): Promise<HeartsDto> {
     const hearts = this.userRepository

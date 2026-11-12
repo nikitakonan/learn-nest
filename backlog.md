@@ -36,7 +36,7 @@ Features from `learn-node` that are still missing or incomplete in the NestJS re
 - [x] **10. Heart / unheart a store**
   Add `POST /stores/:id/heart` (authenticated). Return `404` if the store doesn't exist; otherwise remove the store from the user's `hearts` if it is already there, or add it if not. Return the updated hearts list. The `User.hearts` many-to-many relation already exists.
 
-- [ ] **11. List hearted stores**
+- [x] **11. List hearted stores**
   Add `GET /user/hearts` (authenticated, original: `GET /hearts`). Return the stores the current user has hearted.
 
 ## Reviews
