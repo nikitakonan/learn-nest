@@ -24,6 +24,11 @@ Follow-ups found while porting `learn-node`. All features from the original are 
 - [ ] **9. Generate store slugs that can't collide**
   `StoreService.generateSlug()` counts the stores whose slug contains the new one (`LIKE %slug%`) and appends count + 1. That number can already be taken: if `coffee-corner` and `coffee-corner-2` exist and `coffee-corner` is deleted, the next "Coffee Corner" gets `coffee-corner-2` again and the save fails with a 500 on the unique `slug` constraint. The substring match also counts unrelated slugs (`tea` matches `green-tea-house`). Match only `slug` and `slug-<n>` and use the highest `n` + 1, and retry on a unique violation (`isUniqueViolation`) to cover concurrent creates.
 
+## API behaviour
+
+- [ ] **11. Return 400 for a non-numeric `page`**
+  `GET /stores?page=abc` returns page 1 with 200, although Swagger documents a 400. The global `ValidationPipe` (`transform: true`) converts `'abc'` to `NaN`, and `DefaultValuePipe` then treats `NaN` as missing and substitutes 1. Put the paging parameter in a query DTO (`@Type(() => Number)`, `@IsInt()`, `@Min(1)`, default 1) instead of `DefaultValuePipe` + `ParseIntPipe`, and change the "treats a non-numeric page as page 1" test in `stores.e2e-spec.ts` to expect 400.
+
 ## Performance
 
 - [ ] **6. Index store search**
@@ -36,8 +41,8 @@ Follow-ups found while porting `learn-node`. All features from the original are 
 
 ## Tests
 
-- [ ] **7. Fix the unit tests**
-  Most `*.spec.ts` files are unchanged Nest scaffolding and fail, because they don't provide mocked repositories or services. Then add real tests for the logic added during the port: store update and ownership, paging, search input handling, hearts, password reset, and duplicate-email handling.
+- [x] **7. Fix the unit tests**
+  Done. The scaffold specs were replaced with unit tests on Vitest (services, DTO transforms, helpers) and e2e tests against a PostGIS container (auth and password reset, stores, search, near, top, tags, reviews, hearts and account updates). See CLAUDE.md for how they run.
 
 ## Database
 
