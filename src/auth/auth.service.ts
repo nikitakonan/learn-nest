@@ -7,6 +7,7 @@ import * as bcrypt from 'bcrypt';
 import { JwtService } from '@nestjs/jwt';
 import { RequestUser } from './entities/request-user';
 import { RegisterUserDto } from './dto/register-user.dto';
+import { LoginResponseDto } from './dto/login-response.dto';
 import { User } from 'src/user/entities/user.entity';
 
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000;
@@ -39,10 +40,18 @@ export class AuthService {
     private readonly configService: ConfigService,
   ) {}
 
-  login(user: RequestUser) {
+  async login(user: RequestUser): Promise<LoginResponseDto> {
     const payload = { username: user.email, sub: user.id, name: user.name };
+    const [accessToken, hearts] = await Promise.all([
+      this.jwtService.signAsync(payload),
+      this.userService.findHeartIds(user.id),
+    ]);
+    const { iat } = this.jwtService.decode<{ iat: number }>(accessToken);
     return {
-      access_token: this.jwtService.sign(payload),
+      access_token: accessToken,
+      expiresIn: this.configService.get('JWT_EXPIRES_IN'),
+      issued: new Date(iat * 1000).toISOString(),
+      user: { id: user.id, name: user.name, email: user.email, hearts },
     };
   }
 

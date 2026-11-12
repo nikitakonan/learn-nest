@@ -123,7 +123,16 @@ export class UserService {
       await hearts.add(storeId);
     }
 
-    const stores = await hearts.loadMany<Store>();
-    return { hearted: !hearted, hearts: stores.map((store) => store.id) };
+    return { hearted: !hearted, hearts: await this.findHeartIds(userId) };
+  }
+
+  /** IDs of the stores the user has hearted. */
+  async findHeartIds(userId: string): Promise<string[]> {
+    const stores = await this.userRepository
+      .createQueryBuilder()
+      .relation(User, 'hearts')
+      .of(userId)
+      .loadMany<Store>();
+    return stores.map((store) => store.id);
   }
 }

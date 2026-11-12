@@ -28,6 +28,7 @@ import { RequestUser } from './entities/request-user';
 import { LocalAuthGuard } from './local-auth.guard';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
+import { LoginResponseDto } from './dto/login-response.dto';
 
 @ApiTags('auth')
 @ApiServerError()
@@ -41,8 +42,10 @@ export class AuthController {
     description: 'Wrong email or password',
     type: ErrorResponseDto,
   })
+  @ApiOkResponse({ type: LoginResponseDto })
   @Post('login')
-  login(@Req() req: Request) {
+  @HttpCode(HttpStatus.OK)
+  login(@Req() req: Request): Promise<LoginResponseDto> {
     return this.authService.login(req.user as RequestUser);
   }
 
@@ -72,7 +75,8 @@ export class AuthController {
   @Post('reset/:token')
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({
-    description: 'Password changed; returns a login token like /auth/login',
+    description: 'Password changed; logs the user in like /auth/login',
+    type: LoginResponseDto,
   })
   @ApiBadRequest(
     'Reset link is invalid or has expired, the password is too short, or the passwords do not match',

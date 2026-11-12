@@ -44,7 +44,7 @@ The database needs the `postgis` and `uuid-ossp` extensions. TypeORM tries `CREA
 
 - **Modules:** `store`, `review`, `user` and `auth` are feature modules. `session` exists only to register the `Session` entity. When you add an entity, also add it to the `entities` array in [src/app.module.ts](src/app.module.ts), and to [src/sample/index.ts](src/sample/index.ts) if the seed script needs it. Both lists are maintained by hand.
 - **Auth is JWT-based:**
-  - `POST /auth/login` uses `LocalAuthGuard` (passport-local, which validates the email and bcrypt password) and returns `{ access_token }`.
+  - `POST /auth/login` uses `LocalAuthGuard` (passport-local, which validates the email and bcrypt password) and returns `{ access_token, expiresIn, issued, user }`, where `user.hearts` is the list of hearted store IDs. `POST /auth/reset/:token` returns the same thing.
   - Protected routes use `JwtAuthGuard` (bearer token). `JwtStrategy.validate` loads the full `User` entity into `req.user`.
   - `AppModule.configure` also wires up express-session with a TypeORM-backed store, plus `passport.session()`. This is legacy, and the API itself does not rely on sessions.
 - **Validation:** a global `ValidationPipe` is configured with `whitelist`, `forbidNonWhitelisted` and `transform`. DTOs use class-validator. Unknown body fields are rejected with 400.

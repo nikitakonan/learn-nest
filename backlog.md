@@ -63,7 +63,7 @@ Features from `learn-node` that are still missing or incomplete in the NestJS re
 - [x] **17. Handle unknown email on login**
   `AuthService.validateUser` reads `user.password` when `user` is `null`, so an unknown email gives `500` instead of `401`. Return `null` early when no user is found.
 
-- [ ] **18. Match the original login response**
+- [x] **18. Match the original login response**
   The original v2 login returned `expiresIn`, `issued` and `user { id, name, email, hearts }` along with the token. Nest returns only `access_token`. Add the user info (and expiry) to the response if the frontend uses it.
 
 - [ ] **19. Confirm password on register**
