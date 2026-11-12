@@ -113,6 +113,8 @@ Interactive Swagger docs are available at **`http://localhost:3000/docs`**.
 | POST   | `/auth/register`             |      | Register with `name`, `email` and `password` (min. 8 characters) |
 | POST   | `/auth/login`                |      | Log in with `email` and `password`; returns `{ access_token }` |
 | POST   | `/auth/forgot`               |      | Email a password reset link valid for 1 hour; same response whether or not the email is registered |
+| GET    | `/auth/reset/:token`         |      | Check that a password reset token is valid |
+| POST   | `/auth/reset/:token`         |      | Set a new password with `password` and `passwordConfirm`; returns `{ access_token }` |
 | GET    | `/user/account`              | JWT  | Get the current user |
 | PATCH  | `/user/account`              | JWT  | Update the current user's `name` and/or `email`; 409 if the email is taken |
 | GET    | `/user/hearts`               | JWT  | The stores the current user has hearted |

@@ -1,8 +1,10 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
+  Param,
   Post,
   Req,
   UseGuards,
@@ -25,6 +27,7 @@ import { Request } from 'express';
 import { RequestUser } from './entities/request-user';
 import { LocalAuthGuard } from './local-auth.guard';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
 
 @ApiTags('auth')
 @ApiServerError()
@@ -56,6 +59,29 @@ export class AuthController {
       message:
         'If that email is registered, a password reset link has been sent to it',
     };
+  }
+
+  @Get('reset/:token')
+  @ApiOkResponse({ description: 'The reset token is valid' })
+  @ApiBadRequest('Password reset link is invalid or has expired')
+  async checkResetToken(@Param('token') token: string) {
+    await this.authService.checkResetToken(token);
+    return { message: 'Password reset link is valid' };
+  }
+
+  @Post('reset/:token')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({
+    description: 'Password changed; returns a login token like /auth/login',
+  })
+  @ApiBadRequest(
+    'Reset link is invalid or has expired, the password is too short, or the passwords do not match',
+  )
+  resetPassword(
+    @Param('token') token: string,
+    @Body() { password }: ResetPasswordDto,
+  ) {
+    return this.authService.resetPassword(token, password);
   }
 
   @Post('register')

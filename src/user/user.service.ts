@@ -1,5 +1,5 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import { QueryFailedError, Repository } from 'typeorm';
+import { MoreThan, QueryFailedError, Repository } from 'typeorm';
 import { User } from './entities/user.entity';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Store } from '../store/entities/store.entity';
@@ -40,6 +40,23 @@ export class UserService {
     await this.userRepository.update(userId, {
       resetPasswordToken: tokenHash,
       resetPasswordExpires: expires,
+    });
+  }
+
+  /** The user with this reset token hash, if the token hasn't expired. */
+  async findByResetToken(tokenHash: string): Promise<User | null> {
+    return this.userRepository.findOneBy({
+      resetPasswordToken: tokenHash,
+      resetPasswordExpires: MoreThan(new Date()),
+    });
+  }
+
+  /** Sets a new password hash and invalidates any reset token. */
+  async setPassword(userId: string, passwordHash: string): Promise<void> {
+    await this.userRepository.update(userId, {
+      password: passwordHash,
+      resetPasswordToken: null,
+      resetPasswordExpires: null,
     });
   }
 

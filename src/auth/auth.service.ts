@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash, randomBytes } from 'node:crypto';
 import { MailService } from '../mail/mail.service';
@@ -10,6 +10,8 @@ import { RegisterUserDto } from './dto/register-user.dto';
 import { User } from 'src/user/entities/user.entity';
 
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000;
+
+const hashPassword = (password: string) => bcrypt.hash(password, 10);
 
 export const hashResetToken = (token: string) =>
   createHash('sha256').update(token).digest('hex');
@@ -42,8 +44,7 @@ export class AuthService {
   }
 
   async register(user: RegisterUserDto) {
-    const saltRounds = 10;
-    const passwordHash = await bcrypt.hash(user.password, saltRounds);
+    const passwordHash = await hashPassword(user.password);
 
     const userEntity = new User();
     userEntity.email = user.email;
@@ -94,6 +95,24 @@ export class AuthService {
       .catch((error) =>
         this.logger.error('Failed to send the password reset email', error),
       );
+  }
+
+  /** Throws unless the token is a valid, unexpired password reset token. */
+  async checkResetToken(token: string): Promise<User> {
+    const user = await this.userService.findByResetToken(hashResetToken(token));
+    if (!user) {
+      throw new BadRequestException(
+        'Password reset link is invalid or has expired',
+      );
+    }
+    return user;
+  }
+
+  /** Sets a new password, invalidates the token, and logs the user in. */
+  async resetPassword(token: string, password: string) {
+    const user = await this.checkResetToken(token);
+    await this.userService.setPassword(user.id, await hashPassword(password));
+    return this.login({ id: user.id, email: user.email, name: user.name });
   }
 
   async validateUser(
