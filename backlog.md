@@ -49,7 +49,7 @@ Features from `learn-node` that are still missing or incomplete in the NestJS re
 
 ## User account
 
-- [ ] **14. Update account**
+- [x] **14. Update account**
   Add `PATCH /user/account` (authenticated, original: `POST /account`) to update the current user's `name` and `email`. Validate the email and return `400` (or `409`) if it is already taken.
 
 - [ ] **15. Forgot password**

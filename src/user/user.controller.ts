@@ -1,10 +1,14 @@
-import { Controller, Get, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Patch, Req, UseGuards } from '@nestjs/common';
 import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import {
   ApiAuth,
+  ApiBadRequest,
+  ApiConflict,
   ApiServerError,
 } from '../common/decorators/api-errors.decorator';
-import { UserService } from './user.service';
+import { toAccountDto, UserService } from './user.service';
+import { AccountDto } from './dto/account.dto';
+import { UpdateAccountDto } from './dto/update-account.dto';
 import { JwtAuthGuard } from 'src/auth/jwt-auth.guard';
 import { Request } from 'express';
 import { User } from './entities/user.entity';
@@ -19,13 +23,22 @@ export class UserController {
   @Get('account')
   @UseGuards(JwtAuthGuard)
   @ApiAuth()
-  account(@Req() req: Request) {
-    const user = req.user as User;
-    return {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-    };
+  @ApiOkResponse({ type: AccountDto })
+  account(@Req() req: Request): AccountDto {
+    return toAccountDto(req.user as User);
+  }
+
+  @Patch('account')
+  @UseGuards(JwtAuthGuard)
+  @ApiAuth()
+  @ApiOkResponse({ description: 'The updated account', type: AccountDto })
+  @ApiBadRequest('Validation failed')
+  @ApiConflict('That email is already in use')
+  updateAccount(
+    @Req() req: Request,
+    @Body() updateAccountDto: UpdateAccountDto,
+  ): Promise<AccountDto> {
+    return this.userService.updateAccount(req.user as User, updateAccountDto);
   }
 
   @Get('hearts')

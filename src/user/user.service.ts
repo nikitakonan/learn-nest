@@ -1,9 +1,17 @@
-import { Injectable } from '@nestjs/common';
-import { Repository } from 'typeorm';
+import { ConflictException, Injectable } from '@nestjs/common';
+import { QueryFailedError, Repository } from 'typeorm';
 import { User } from './entities/user.entity';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Store } from '../store/entities/store.entity';
 import { HeartsDto } from './dto/hearts.dto';
+import { UpdateAccountDto } from './dto/update-account.dto';
+import { AccountDto } from './dto/account.dto';
+
+export const toAccountDto = (user: User): AccountDto => ({
+  id: user.id,
+  name: user.name,
+  email: user.email,
+});
 
 @Injectable()
 export class UserService {
@@ -21,6 +29,41 @@ export class UserService {
 
   async create(user: User) {
     return this.userRepository.save(user);
+  }
+
+  async updateAccount(
+    user: User,
+    updateAccountDto: UpdateAccountDto,
+  ): Promise<AccountDto> {
+    const { name, email } = updateAccountDto;
+    const changes: Partial<User> = {};
+    if (name !== undefined) {
+      changes.name = name;
+    }
+    if (email !== undefined && email !== user.email) {
+      const existing = await this.findByEmail(email);
+      if (existing) {
+        throw new ConflictException('That email is already in use');
+      }
+      changes.email = email;
+    }
+    if (!Object.keys(changes).length) {
+      return toAccountDto(user);
+    }
+
+    try {
+      await this.userRepository.update(user.id, changes);
+    } catch (error) {
+      // Another request took the email between the check above and this update.
+      if (
+        error instanceof QueryFailedError &&
+        error.driverError?.code === '23505'
+      ) {
+        throw new ConflictException('That email is already in use');
+      }
+      throw error;
+    }
+    return toAccountDto({ ...user, ...changes } as User);
   }
 
   /** The stores the user has hearted, newest store first. */
