@@ -2,3 +2,4 @@ allowBuilds:
   '@nestjs/core': false
   bcrypt: true
   '@scarf/scarf': false
+  '@parcel/watcher': false

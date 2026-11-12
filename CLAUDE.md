@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-A NestJS 10 + TypeORM (PostgreSQL) REST API for a stores/reviews app. It is a rewrite of an earlier Express/Mongo project (`learn-node`).
+A NestJS 12 + TypeORM (PostgreSQL) REST API for a stores/reviews app. It is a rewrite of an earlier Express/Mongo project (`learn-node`).
 
 ## Commands
 
@@ -18,12 +18,14 @@ pnpm lint                      # eslint --fix over src/ and test/
 pnpm format                    # prettier (single quotes, trailing commas)
 pnpm test                      # unit tests (*.spec.ts under src/)
 pnpm test -- store/store.service.spec.ts   # run one spec file (path is relative to rootDir=src)
-pnpm test -- -t "StoreService"             # run tests by name
+pnpm test -t "StoreService"                # run tests by name (no `--`: pnpm would pass it through)
 pnpm test:e2e                  # test/*.e2e-spec.ts
 pnpm build && pnpm sample      # wipe the DB and seed it from src/sample/ (runs dist/sample/index.js)
 ```
 
-The existing `*.spec.ts` files are unmodified Nest scaffolding, and most of them currently fail. They don't provide mocked repositories, and Jest can't resolve the `src/...` imports because there is no `moduleNameMapper`. Don't treat these failures as regressions.
+The existing `*.spec.ts` files are unmodified Nest scaffolding, and most of them currently fail. They don't provide mocked repositories. Don't treat these failures as regressions.
+
+The Nest 12 packages are ESM-only. The CommonJS app loads them through Node's `require(esm)`, and Jest 30 does the same only with `--experimental-vm-modules`, which the `test*` scripts pass. Run Jest through those scripts, not `npx jest`.
 
 ## Environment
 
@@ -56,5 +58,6 @@ The database needs the `postgis` and `uuid-ossp` extensions. TypeORM tries `CREA
   - `public/` is served statically by `ServeStaticModule`.
   - `Location` is an embedded column (`@Column(() => Location, { prefix: false })`), not a separate table.
   - `location.coordinates` is a PostGIS `geography(Point, 4326)` column with a spatial index. TypeORM reads and writes it as GeoJSON, and a transformer exposes it as `[lng, lat]`, the order learn-node used. In raw SQL, build points with `ST_SetSRID(ST_MakePoint(lng, lat), 4326)::geography`; geography distances are in meters.
-- **Imports:** both relative imports and absolute `src/...` imports (resolved through `baseUrl: ./`) appear in the code. Prefer relative imports in new code, because Jest cannot resolve `src/...`.
+- **Imports:** use relative imports. There is no `baseUrl` or `paths` alias, so absolute `src/...` imports don't resolve.
+- **TypeScript 6:** `types` in `tsconfig.json` lists the global type packages explicitly (`node`, `jest`, `multer`), because TS 6 no longer loads every `@types/*` package automatically. Add new ambient types such as `Express.Multer` there. `esModuleInterop` is always on, so import callable CommonJS modules as default imports (`import request from 'supertest'`).
 - **TypeScript strictness is relaxed:** `strictNullChecks` and `noImplicitAny` are off.

@@ -13,7 +13,7 @@ A REST API for a store directory with user reviews, built with [NestJS](https://
 
 ## Prerequisites
 
-- Node.js 20
+- Node.js 24.9 or later. The app itself runs on Node 20.19+, but Jest needs 24.9+ to load the ESM-only Nest 12 packages, and the Nest CLI's generators (`nest generate`) need 24.15+
 - [pnpm](https://pnpm.io/)
 - A running PostgreSQL instance with the [PostGIS](https://postgis.net/) extension available (see below). The TypeORM config doesn't pass a password, so the database user must be able to connect without one (for example, through `trust` auth locally).
 

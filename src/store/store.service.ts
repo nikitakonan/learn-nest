@@ -13,7 +13,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { FindOptionsWhere, Repository, In, Like, Not } from 'typeorm';
 import slug = require('slug');
 import { Tag } from './entities/tag.entity';
-import { User } from 'src/user/entities/user.entity';
+import { User } from '../user/entities/user.entity';
 import { Location } from './entities/Location';
 import { PhotoService } from './photo.service';
 import { TopStoreDto } from './dto/top-store.dto';
