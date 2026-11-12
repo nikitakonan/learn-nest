@@ -1,6 +1,6 @@
 # learn-nest
 
-A REST API for a store directory with user reviews, built with [NestJS](https://nestjs.com/) 10, TypeORM and PostgreSQL. It's a NestJS rewrite of the earlier Express/MongoDB project `learn-node`. [backlog.md](backlog.md) lists the features that haven't been ported yet.
+A REST API for a store directory with user reviews, built with [NestJS](https://nestjs.com/) 10, TypeORM and PostgreSQL. It's a NestJS rewrite of the earlier Express/MongoDB project `learn-node`.
 
 ## Tech stack
 

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-A NestJS 10 + TypeORM (PostgreSQL) REST API for a stores/reviews app. It is a rewrite of an earlier Express/Mongo project (`learn-node`). [backlog.md](backlog.md) lists the features from the original that are still missing here.
+A NestJS 10 + TypeORM (PostgreSQL) REST API for a stores/reviews app. It is a rewrite of an earlier Express/Mongo project (`learn-node`).
 
 ## Commands
 
