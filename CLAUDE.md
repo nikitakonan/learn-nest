@@ -19,7 +19,7 @@ pnpm format                    # prettier (single quotes, trailing commas)
 pnpm test                      # unit tests (*.spec.ts under src/)
 pnpm test store/store.service   # run spec files whose path contains this filter (no `--`)
 pnpm test -t "StoreService"     # run tests by name
-pnpm test:e2e                  # test/*.e2e-spec.ts
+pnpm test:e2e                  # test/*.e2e-spec.ts, against a PostGIS container (needs Docker)
 pnpm build && pnpm sample      # wipe the DB and seed it from src/sample/ (runs dist/sample/index.js)
 ```
 
@@ -28,6 +28,13 @@ Tests run on Vitest ([vitest.config.mts](vitest.config.mts), with [vitest.config
 - Don't use `import x = require('...')`; it fails when compiled as ESM. Use a default import.
 
 `src/auth/auth.service.spec.ts` shows the pattern for service tests: `Test.createTestingModule` with `useValue` mocks for collaborators.
+
+E2E tests use supertest against the real `AppModule` and a throwaway PostGIS database:
+- [test/setup/global-setup.ts](test/setup/global-setup.ts) starts one `postgis/postgis` container per run with Testcontainers. The image is amd64-only and runs under emulation on Apple Silicon; set `E2E_POSTGIS_IMAGE` to use another one.
+- [test/setup/env.ts](test/setup/env.ts) points `DATABASE_*` at the container before `ConfigModule` loads, so `.env.development.local` can't send the tests to the dev database. It also sets `NODE_ENV=development` so `synchronize` creates the schema.
+- `createTestApp()` in [test/utils/test-app.ts](test/utils/test-app.ts) boots the app with `configureApp()` (the same pipes as `main.ts`) and replaces `MailService` with one that captures emails in `mails`. Call `reset()` in `beforeEach` to truncate all tables. Test files run one at a time because they share the database.
+- [test/utils/fixtures.ts](test/utils/fixtures.ts) has helpers for users, stores (multipart with [test/fixtures/photo.png](test/fixtures/photo.png)), reviews and map points. Stores only link tags that already exist, so call `seedTags()` first.
+- App-wide setup such as global pipes belongs in [src/configure-app.ts](src/configure-app.ts), not `main.ts`, so the e2e tests get it too.
 
 The Nest 12 packages are ESM-only. The CommonJS app loads them through Node's `require(esm)`; Vitest loads them natively.
 

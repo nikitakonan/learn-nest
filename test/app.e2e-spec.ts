@@ -1,24 +1,21 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication } from '@nestjs/common';
-import request from 'supertest';
-import { AppModule } from './../src/app.module';
+import { createTestApp, TestApp } from './utils/test-app';
 
 describe('AppController (e2e)', () => {
-  let app: INestApplication;
+  let testApp: TestApp;
 
-  beforeEach(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-
-    app = moduleFixture.createNestApplication();
-    await app.init();
+  beforeAll(async () => {
+    testApp = await createTestApp();
   });
 
-  it('/ (GET)', () => {
-    return request(app.getHttpServer())
-      .get('/')
-      .expect(200)
-      .expect('Hello World!');
+  afterAll(async () => {
+    await testApp.close();
+  });
+
+  it('GET /health reports ok with a reachable database', () => {
+    return testApp.http().get('/health').expect(200).expect({ status: 'ok' });
+  });
+
+  it('no longer serves the old greeting at /', () => {
+    return testApp.http().get('/').expect(404);
   });
 });

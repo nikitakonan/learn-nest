@@ -4,3 +4,6 @@ allowBuilds:
   '@scarf/scarf': false
   '@parcel/watcher': false
   '@swc/core': false
+  cpu-features: false
+  protobufjs: false
+  ssh2: false
