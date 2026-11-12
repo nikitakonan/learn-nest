@@ -17,7 +17,7 @@ export class User {
   email: string;
 
   @Exclude()
-  @Column({ unique: true })
+  @Column()
   password: string;
 
   @Column()
