@@ -29,6 +29,24 @@ Follow-ups found while porting `learn-node`. All features from the original are 
 - [ ] **11. Return 400 for a non-numeric `page`**
   `GET /stores?page=abc` returns page 1 with 200, although Swagger documents a 400. The global `ValidationPipe` (`transform: true`) converts `'abc'` to `NaN`, and `DefaultValuePipe` then treats `NaN` as missing and substitutes 1. Put the paging parameter in a query DTO (`@Type(() => Number)`, `@IsInt()`, `@Min(1)`, default 1) instead of `DefaultValuePipe` + `ParseIntPipe`, and change the "treats a non-numeric page as page 1" test in `stores.e2e-spec.ts` to expect 400.
 
+- [ ] **12. Let review authors edit and delete their reviews**
+  Reviews can only be created today (`POST /stores/:storeId/reviews`). Add `PATCH /stores/:storeId/reviews/:id` (partial `text` and/or `rating`, same validation as `CreateReviewDto`) and `DELETE /stores/:storeId/reviews/:id`, both behind `JwtAuthGuard` and allowed only for the review's author (403 for anyone else, including the store's author; 404 if the review doesn't exist or belongs to another store). Users may post several reviews of the same store, and store authors may review their own stores, so neither is restricted. Write the e2e tests first: author edits and deletes, other user gets 403 with the review unchanged, anonymous gets 401, wrong store id gets 404, and `/stores/top` averages change after an edit or delete.
+
+- [ ] **13. Create missing tags, matching names case-insensitively**
+  `POST /stores` and `PATCH /stores/:id` link only tags that already exist and silently drop the rest (`StoreService.findTags()`), and only the seed script creates tags. A store sent with only unknown tags is therefore saved with none, although `CreateStoreDto` requires at least one. Matching is also case-sensitive, so `wifi` doesn't find `Wifi`. Create the tags that don't exist, match names case-insensitively, and keep the casing of whichever spelling was created first. Add a case-insensitive unique index on the tag name (for example on `lower(name)`), insert with `ON CONFLICT DO NOTHING` and read the tags back, so two requests at once can't create the same tag twice. Make `GET /tags/:tag` case-insensitive too. Write the e2e tests first: unknown tags are created, `wifi` reuses `Wifi`, a tag repeated in one request is linked once, and `/tags/wifi` lists the `Wifi` stores. Replace the "ignores tags that do not exist" test in `stores.e2e-spec.ts`.
+
+- [ ] **14. Limit field lengths and upload size**
+  No string field has a maximum length (the columns are unbounded `varchar`), and `FileInterceptor` has no `limits`, so a photo of any size is buffered in memory. Add these limits:
+  - Store `name` 1–100 characters, `address` 1–200, `description` up to 2000.
+  - Tag names 1–30 characters, at most 10 tags per store.
+  - Review `text` 1–1000 characters.
+  - User `name` 1–100 characters, `email` up to 254.
+  - `password` 8–72 bytes. bcrypt ignores everything after 72 bytes, so two longer passwords that share their first 72 bytes both work. Check the byte length (`Buffer.byteLength`), because non-ASCII characters take more than one byte.
+  - Search `q` up to 100 characters.
+  - Photos up to 5 MB (multer `limits.fileSize`, which Nest turns into a 413), JPEG or PNG only (jimp 0.22 can't read WebP or HEIC), and at most 25 megapixels. jimp decodes the whole image into memory, so a small, highly compressed image with huge dimensions can use gigabytes. Read the dimensions from the header before decoding.
+
+  Write the tests first: a value at each limit is accepted, and one just over it is rejected without saving anything.
+
 ## Performance
 
 - [ ] **6. Index store search**
@@ -39,10 +57,34 @@ Follow-ups found while porting `learn-node`. All features from the original are 
 - [ ] **10. Don't enlarge small store photos**
   `PhotoService.resizeAndUpload()` resizes every photo to 800px wide, so a 400px upload is scaled up to 800px: a bigger file with no extra detail. Decide whether that's wanted. If not, resize only photos wider than 800px and save smaller ones as they are. Update the "enlarges a photo narrower than 800px" test in `photo.service.spec.ts` to match.
 
+- [ ] **15. Delete photos that are no longer used**
+  Deleting a store, or replacing its photo through `PATCH /stores/:id`, leaves the old file in `UPLOADS_FOLDER`. Delete the old file once the database change has succeeded. If deleting the file fails, log the error and don't fail the request. Write the e2e tests first: after a store is deleted or its photo replaced, the old file is gone.
+
 ## Tests
 
 - [x] **7. Fix the unit tests**
   Done. The scaffold specs were replaced with unit tests on Vitest (services, DTO transforms, helpers) and e2e tests against a PostGIS container (auth and password reset, stores, search, near, top, tags, reviews, hearts and account updates). See CLAUDE.md for how they run.
+
+- [ ] **16. Run the checks in CI**
+  Nothing runs the tests automatically. `pnpm lint` always runs with `--fix`, so it can't be used as a check, and it currently fails on `src/sample/index.ts`. Add a `lint:check` script without `--fix`. Add a GitHub Actions workflow for every push and pull request that runs `pnpm install --frozen-lockfile`, `tsc --noEmit`, `lint:check`, `pnpm test` and `pnpm test:e2e` (Ubuntu runners have Docker). Also fix two problems in the e2e setup:
+  - `test/setup/global-setup.ts` always requests `linux/amd64`, even when `E2E_POSTGIS_IMAGE` names another image. Only force the platform for the default image.
+  - `test/setup/env.ts` creates a temporary uploads folder for each test file and never deletes it.
+
+- [ ] **17. Fill the gaps in the e2e tests**
+  These are gaps in the tests, not known bugs:
+  - **Permissions:** a table of every protected route against an anonymous user (401), another user (403 where it applies) and the author. `DELETE /stores/:id` has no 401 test today.
+  - **Body fields:** `author` and `id` in the body of `POST /stores`, `PATCH /stores/:id` and `POST /stores/:id/reviews` are rejected with 400.
+  - **Tokens:** expired tokens, `alg: none` tokens and non-Bearer `Authorization` headers are rejected with 401.
+  - **Error format:** error bodies have the `statusCode`, `message` and `error` shape that `ErrorResponseDto` documents.
+  - **Rejected requests change nothing:** invalid reviews, store PATCHes, account PATCHes, and `POST /stores` without a photo or with a non-image all leave the data and the uploads folder unchanged. Also assert the error message, not only the status.
+  - **Cascade:** deleting a store deletes its rows in the `review` table.
+  - **Smaller gaps:**
+    - `/stores/top` returns at most 8 stores.
+    - `POST /auth/reset/:token` rejects a password that is too short.
+    - `POST /auth/forgot` rejects an invalid email.
+    - A file sent as `image/png` that isn't an image gets a 400, not a 500.
+  - **Intended behaviour:** state it directly in tests. A user may post several reviews of the same store, and a store's author may review it.
+  - **Sensitive fields:** no public response contains `password`, the reset fields or, once item 3 is done, `email`.
 
 ## Database
 
