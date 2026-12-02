@@ -91,3 +91,19 @@ Config is loaded through `ConfigModule` (global) from `.env.development.local`, 
 - **Imports:** use relative imports. There is no `baseUrl` or `paths` alias, so absolute `src/...` imports don't resolve.
 - **TypeScript 6:** `types` in `tsconfig.json` lists the global type packages explicitly (`node`, `vitest/globals`, `multer`), because TS 6 no longer loads every `@types/*` package automatically. Add new ambient types such as `Express.Multer` there. `esModuleInterop` is always on, so import callable CommonJS modules as default imports (`import request from 'supertest'`).
 - **TypeScript strictness is relaxed:** `strictNullChecks` and `noImplicitAny` are off.
+
+## Design principles
+
+Changes follow SOLID. If a feature has to edit many files, the usual cause is that one responsibility is spread across several classes, or that callers depend on another module's details. Fix the cause before you add to it: move the responsibility to one place in a separate `refactor:` commit, then make the feature change in a small commit. If that extraction is large, propose it instead of doing it unasked.
+
+**What a normal change touches.** A feature normally touches its DTO, service, controller, the service spec, its e2e spec, the registry tests and the docs (`CLAUDE.md`, `backlog.md`). The registry tests (`access`, `limits`, `responses`) are shared on purpose, because one table per concern is easier to audit than checks spread over each feature's spec. Editing them is not a design smell. Editing other modules' services, or other features' tests, is.
+
+**Rules:**
+- **Single responsibility:** a service owns one concern. New store concerns go in their own provider in the store module (for example `TagService`, `StoreSlugService`, `StoreSearchService`), not in `StoreService`.
+- **One owner per model:** a module queries only its own Prisma models. Other modules call its service. A schema change should then stay inside one module.
+- **One place per flow:** a resource such as an uploaded photo is created, rolled back and deleted by one class, not partly in the controller and partly in the service.
+- **No cyclic module dependencies:** if two modules need each other, move the shared concern into a third provider that both use.
+- **Unit tests check behaviour:** assert on returned DTOs, thrown exceptions and side effects. Don't assert on the exact Prisma call arguments unless the query is the behaviour (for example a filter or sort order). Otherwise every query refactor breaks the spec.
+- **Don't repeat knowledge:** a value or shape that more than one file needs (a route path, a request schema, how to read the current user) goes in one shared place.
+
+**Known problems.** The places where the code breaks these rules today, and the fix for each, are tracked in [tech-debt.md](tech-debt.md). When a change touches code that an open item there covers, do that item first. When you find a new problem of this kind, add it there.
