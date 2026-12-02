@@ -7,8 +7,6 @@ import {
   Param,
   Delete,
   Query,
-  ParseIntPipe,
-  DefaultValuePipe,
   UseGuards,
   Req,
   UseInterceptors,
@@ -27,16 +25,11 @@ import type { Request } from 'express';
 import { User } from '../user/entities/user.entity';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Express } from 'express';
-import {
-  ApiBody,
-  ApiConsumes,
-  ApiOkResponse,
-  ApiQuery,
-  ApiTags,
-} from '@nestjs/swagger';
+import { ApiBody, ApiConsumes, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { TopStoreDto } from './dto/top-store.dto';
 import { SearchStoresDto } from './dto/search-stores.dto';
 import { NearStoresDto } from './dto/near-stores.dto';
+import { PageQueryDto } from './dto/page-query.dto';
 import { Store } from './entities/store.entity';
 import {
   ApiAuth,
@@ -104,11 +97,10 @@ export class StoreController {
   }
 
   @Get()
-  @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiBadRequest(
-    'page is not a number, is less than 1, or is past the last page',
+    'page is not a whole number, is less than 1, or is past the last page',
   )
-  findAll(@Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number) {
+  findAll(@Query() { page }: PageQueryDto) {
     return this.storeService.findAll(page);
   }
 

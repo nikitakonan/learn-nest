@@ -28,7 +28,8 @@ Follow-ups found while porting `learn-node`. All features from the original are 
 
 ## API behaviour
 
-- [ ] **11. Return 400 for a non-numeric `page`**
+- [x] **11. Return 400 for a non-numeric `page`**
+  Done: `PageQueryDto` validates `page`.
   `GET /stores?page=abc` returns page 1 with 200, although Swagger documents a 400. The global `ValidationPipe` (`transform: true`) converts `'abc'` to `NaN`, and `DefaultValuePipe` then treats `NaN` as missing and substitutes 1. Put the paging parameter in a query DTO (`@Type(() => Number)`, `@IsInt()`, `@Min(1)`, default 1) instead of `DefaultValuePipe` + `ParseIntPipe`. The test exists and is marked `it.fails` in `stores.e2e-spec.ts` ("rejects page=abc / page=2abc with 400"). `page=1.5` already returns 400, but the message ("numeric string is expected") doesn't name the parameter.
 
 - [ ] **12. Let review authors edit and delete their reviews**

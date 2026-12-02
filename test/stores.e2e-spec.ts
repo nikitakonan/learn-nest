@@ -355,14 +355,26 @@ describe('Stores (e2e)', () => {
       expect(second.body.data.map((store) => store.name)).toEqual(['Store 1']);
     });
 
-    it.each(['0', '-1', '1.5'])('rejects page=%s', async (page) => {
-      await testApp.http().get(`/stores?page=${page}`).expect(400);
+    it.each([
+      ['0', 'page must not be less than 1'],
+      ['-1', 'page must not be less than 1'],
+      ['1.5', 'page must be an integer number'],
+    ])('rejects page=%s', async (page, message) => {
+      const { body } = await testApp
+        .http()
+        .get(`/stores?page=${page}`)
+        .expect(400);
+
+      expect(body.message).toContain(message);
     });
 
-    // Known bug, backlog #11: the global ValidationPipe turns 'abc' into NaN and
-    // DefaultValuePipe then replaces NaN with page 1, so this returns 200.
-    // Remove `.fails` with the fix.
-    it.fails.each(['abc', '2abc'])('rejects page=%s with 400', async (page) => {
+    it('treats an empty page as page 1', async () => {
+      const { body } = await testApp.http().get('/stores?page=').expect(200);
+
+      expect(body.paging.page).toBe(1);
+    });
+
+    it.each(['abc', '2abc'])('rejects page=%s with 400', async (page) => {
       const { body } = await testApp
         .http()
         .get(`/stores?page=${page}`)
