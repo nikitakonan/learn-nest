@@ -15,6 +15,8 @@ pnpm install
 pnpm start:dev                 # watch mode; Swagger UI at http://localhost:$PORT/docs
 pnpm build                     # nest build -> dist/
 pnpm lint                      # eslint --fix over src/ and test/
+pnpm lint:check                # eslint without --fix, as CI runs it
+pnpm typecheck                 # tsc --noEmit over src/ and test/
 pnpm format                    # prettier (single quotes, trailing commas)
 pnpm test                      # unit tests (*.spec.ts under src/)
 pnpm test store/store.service   # run spec files whose path contains this filter (no `--`)
@@ -22,6 +24,8 @@ pnpm test -t "StoreService"     # run tests by name
 pnpm test:e2e                  # test/*.e2e-spec.ts, against a PostGIS container (needs Docker)
 pnpm build && pnpm sample      # wipe the DB and seed it from src/sample/ (runs dist/sample/index.js)
 ```
+
+CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs `typecheck`, `lint:check`, `test` and `test:e2e` on every push and pull request. Run the same commands before committing.
 
 Tests run on Vitest ([vitest.config.mts](vitest.config.mts), with [vitest.config.e2e.mts](vitest.config.e2e.mts) for e2e) and use globals (`describe`, `it`, `vi`). TypeScript is compiled by SWC through `unplugin-swc`, because Vite's default esbuild doesn't emit the decorator metadata that Nest's constructor injection needs. Since SWC compiles each file in isolation:
 - Import type-only packages with `import type` (e.g. `import type { Request } from 'express'`). Otherwise decorator metadata keeps a runtime import of a package that may not be installed.

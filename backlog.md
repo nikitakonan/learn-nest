@@ -65,7 +65,7 @@ Follow-ups found while porting `learn-node`. All features from the original are 
 - [x] **7. Fix the unit tests**
   Done. The scaffold specs were replaced with unit tests on Vitest (services, DTO transforms, helpers) and e2e tests against a PostGIS container (auth and password reset, stores, search, near, top, tags, reviews, hearts and account updates). See CLAUDE.md for how they run.
 
-- [ ] **16. Run the checks in CI**
+- [x] **16. Run the checks in CI**
   Nothing runs the tests automatically. `pnpm lint` always runs with `--fix`, so it can't be used as a check, and it currently fails on `src/sample/index.ts`. Add a `lint:check` script without `--fix`. Add a GitHub Actions workflow for every push and pull request that runs `pnpm install --frozen-lockfile`, `tsc --noEmit`, `lint:check`, `pnpm test` and `pnpm test:e2e` (Ubuntu runners have Docker). Also fix two problems in the e2e setup:
   - `test/setup/global-setup.ts` always requests `linux/amd64`, even when `E2E_POSTGIS_IMAGE` names another image. Only force the platform for the default image.
   - `test/setup/env.ts` creates a temporary uploads folder for each test file and never deletes it.

@@ -25,7 +25,6 @@ const dataSource = new DataSource({
 let createdTags: Tag[] = [];
 let createdUsers: User[] = [];
 let createdStores: Store[] = [];
-let createdReviews: Review[] = [];
 
 function getRandom<T>(array: T[]): T {
   const rand = Math.ceil(Math.random() * (array.length - 1));
@@ -81,7 +80,7 @@ async function addStores() {
 }
 
 async function addReviews() {
-  createdReviews = await dataSource.manager.save(
+  await dataSource.manager.save(
     Review,
     reviews.map((data) => {
       return {
