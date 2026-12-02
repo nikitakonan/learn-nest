@@ -217,11 +217,9 @@ describe('Response format (e2e)', () => {
       expect(findSecretFields(body)).toEqual([]);
     });
 
-    // Known gap, backlog #3: these responses include `author.email`. Remove
-    // `.fails` with the fix, then fold `email` into the sweep above for every
-    // route but the user's own account and login. /stores/search and
-    // /stores/near don't load authors, so they already pass.
-    it.fails.each<[string, () => Test]>([
+    // Every route that returns a store's or review's author. /stores/search and
+    // /stores/near don't load authors.
+    it.each<[string, () => Test]>([
       ['GET /stores', () => testApp.http().get('/stores')],
       ['GET /stores/:id', () => testApp.http().get(`/stores/${storeId}`)],
       [

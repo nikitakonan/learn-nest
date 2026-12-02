@@ -10,9 +10,10 @@ Follow-ups found while porting `learn-node`. All features from the original are 
 - [ ] **2. Revoke existing logins after a password reset**
   Access tokens issued before a password reset stay valid until they expire (`JWT_EXPIRES_IN`). Add a `passwordChangedAt` column to `User`, set it in `UserService.setPassword()`, and in `JwtStrategy.validate()` reject tokens whose `iat` is earlier than it.
 
-- [ ] **3. Hide the author's email in public store responses**
+- [x] **3. Hide the author's email in public store responses**
+  Done: `User.email` has `@Exclude()`.
   `GET /stores`, `/stores/:id`, `/tags` and the other public routes return each store's `author.email` (and each review author's). Only `password` and the reset fields are excluded today. Add `@Exclude()` to `User.email` and check that `GET /user/account` and the login response still return it. They build their responses from DTOs, so they should.
-  The tests exist: `responses.e2e-spec.ts` has "hides the authors' emails" for every route that returns an author, marked `it.fails`, and checks that the account and login still return the user's own email. With the fix, remove `.fails` and add `email` to the sweep for the public routes.
+  The tests exist: `responses.e2e-spec.ts` has "hides the authors' emails" for every route that returns an author, marked `it.fails`, and checks that the account and login still return the user's own email. 
 
 ## Data consistency
 

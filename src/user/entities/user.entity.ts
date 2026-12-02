@@ -13,6 +13,9 @@ export class User {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
+  // Hidden from every response that serializes the entity, such as a store's
+  // author. The account and login responses build their own objects.
+  @Exclude()
   @Column({ unique: true })
   email: string;
 
