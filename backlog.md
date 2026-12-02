@@ -62,7 +62,8 @@ Follow-ups found while porting `learn-node`. All features from the original are 
 - [ ] **10. Don't enlarge small store photos**
   `PhotoService.resizeAndUpload()` resizes every photo to 800px wide, so a 400px upload is scaled up to 800px: a bigger file with no extra detail. Decide whether that's wanted. If not, resize only photos wider than 800px and save smaller ones as they are. Update the "enlarges a photo narrower than 800px" test in `photo.service.spec.ts` to match.
 
-- [ ] **15. Delete photos that are no longer used**
+- [x] **15. Delete photos that are no longer used**
+  Done: `PhotoService.delete()`. A new photo is also deleted when saving its store fails.
   Deleting a store, or replacing its photo through `PATCH /stores/:id`, leaves the old file in `UPLOADS_FOLDER`. Delete the old file once the database change has succeeded. If deleting the file fails, log the error and don't fail the request. The tests exist and are marked `it.fails` in `stores.e2e-spec.ts` ("deletes the store's photo" and "deletes the old photo when a new one replaces it"). "deletes the store even when its photo file is already gone" passes today and must keep passing.
 
 - [ ] **18. Reject photos jimp can't read, and name files by their real type**

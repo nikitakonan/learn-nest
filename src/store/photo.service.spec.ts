@@ -1,8 +1,9 @@
+import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import jimp from 'jimp';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { PhotoService } from './photo.service';
 
 const imageFile = async (
@@ -69,6 +70,47 @@ describe('PhotoService', () => {
     const second = await service.resizeAndUpload(file);
 
     expect(first).not.toBe(second);
+  });
+
+  describe('delete', () => {
+    it('deletes the photo', async () => {
+      const name = await service.resizeAndUpload(await imageFile(10, 10));
+
+      await service.delete(name);
+
+      await expect(readdir(uploads)).resolves.toEqual([]);
+    });
+
+    it.each([undefined, 'missing.png'])('does nothing for %j', async (name) => {
+      await expect(service.delete(name)).resolves.toBeUndefined();
+    });
+
+    it('only deletes inside the uploads folder', async () => {
+      const outside = await mkdtemp(join(tmpdir(), 'learn-nest-outside-'));
+      await writeFile(join(outside, 'keep.txt'), 'x');
+
+      await service.delete(`../${basename(outside)}/keep.txt`);
+
+      await expect(readdir(outside)).resolves.toEqual(['keep.txt']);
+      await rm(outside, { recursive: true, force: true });
+    });
+
+    it('logs a failure instead of throwing it', async () => {
+      // A non-empty folder can't be removed without `recursive`.
+      await mkdir(join(uploads, 'dir.png'));
+      await writeFile(join(uploads, 'dir.png', 'x'), 'x');
+      const log = vi
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => undefined);
+
+      await expect(service.delete('dir.png')).resolves.toBeUndefined();
+
+      expect(log).toHaveBeenCalledWith(
+        'Failed to delete photo dir.png',
+        expect.any(Error),
+      );
+      log.mockRestore();
+    });
   });
 
   it('rejects a file that is not an image', async () => {

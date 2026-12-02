@@ -482,9 +482,7 @@ describe('Stores (e2e)', () => {
       expect(body.photo).toMatch(/\.jpeg$/);
     });
 
-    // Known gap, backlog #15: the replaced photo stays in the uploads folder.
-    // Remove `.fails` with the fix.
-    it.fails('deletes the old photo when a new one replaces it', async () => {
+    it('deletes the old photo when a new one replaces it', async () => {
       const { body } = await patch(author.token)
         .attach('photo', photoPng, 'new.png')
         .expect(200);
@@ -582,9 +580,7 @@ describe('Stores (e2e)', () => {
       ).resolves.toBe(0);
     });
 
-    // Known gap, backlog #15: the photo stays in the uploads folder. Remove
-    // `.fails` with the fix.
-    it.fails("deletes the store's photo", async () => {
+    it("deletes the store's photo", async () => {
       const store = await createStore(testApp, author.token);
       await expect(readdir(uploads())).resolves.toContain(store.photo);
 

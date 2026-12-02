@@ -267,17 +267,30 @@ export class StoreService {
       store.tags = await this.findTags(tags);
     }
     // Upload only after the ownership check so rejected requests leave no files behind.
+    const oldPhoto = store.photo;
     const photo = await this.photoService.resizeAndUpload(file);
     if (photo) {
       store.photo = photo;
     }
 
-    return await this.storeRepository.save(store);
+    let saved: Store;
+    try {
+      saved = await this.storeRepository.save(store);
+    } catch (error) {
+      await this.photoService.delete(photo);
+      throw error;
+    }
+    if (photo) {
+      await this.photoService.delete(oldPhoto);
+    }
+    return saved;
   }
 
   async remove(id: string, user: User): Promise<void> {
     const store = await this.findOwnedStore(id, user);
+    const { photo } = store;
     await this.storeRepository.remove(store);
+    await this.photoService.delete(photo);
   }
 
   private async findOwnedStore(

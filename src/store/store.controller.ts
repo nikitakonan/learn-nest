@@ -92,8 +92,17 @@ export class StoreController {
     file: Express.Multer.File,
   ) {
     const photo = await this.photoService.resizeAndUpload(file);
-    const user = req.user as User;
-    return this.storeService.create(createStoreDto, user, photo);
+    try {
+      return await this.storeService.create(
+        createStoreDto,
+        req.user as User,
+        photo,
+      );
+    } catch (error) {
+      // Don't keep the photo of a store that wasn't saved.
+      await this.photoService.delete(photo);
+      throw error;
+    }
   }
 
   @Get()

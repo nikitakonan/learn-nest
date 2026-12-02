@@ -70,7 +70,10 @@ describe('StoreService', () => {
   let service: StoreService;
   let storeRepo: Record<string, ReturnType<typeof vi.fn>>;
   let tagRepo: { findBy: ReturnType<typeof vi.fn> };
-  let photoService: { resizeAndUpload: ReturnType<typeof vi.fn> };
+  let photoService: {
+    resizeAndUpload: ReturnType<typeof vi.fn>;
+    delete: ReturnType<typeof vi.fn>;
+  };
 
   beforeEach(async () => {
     storeRepo = {
@@ -84,7 +87,10 @@ describe('StoreService', () => {
       createQueryBuilder: vi.fn(() => chain()),
     };
     tagRepo = { findBy: vi.fn().mockResolvedValue([]) };
-    photoService = { resizeAndUpload: vi.fn().mockResolvedValue(undefined) };
+    photoService = {
+      resizeAndUpload: vi.fn().mockResolvedValue(undefined),
+      delete: vi.fn().mockResolvedValue(undefined),
+    };
 
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -471,6 +477,19 @@ describe('StoreService', () => {
 
       expect(photoService.resizeAndUpload).toHaveBeenCalledWith(file);
       expect(store.photo).toBe('new.jpeg');
+      expect(photoService.delete).toHaveBeenCalledWith(makeStore().photo);
+    });
+
+    it('keeps the old photo and deletes the new one if saving fails', async () => {
+      photoService.resizeAndUpload.mockResolvedValue('new.jpeg');
+      storeRepo.save.mockRejectedValue(new Error('db down'));
+
+      await expect(
+        service.update('store-1', {}, author, {} as Express.Multer.File),
+      ).rejects.toThrow('db down');
+
+      expect(photoService.delete).toHaveBeenCalledTimes(1);
+      expect(photoService.delete).toHaveBeenCalledWith('new.jpeg');
     });
 
     it('keeps the photo and other fields for an empty update', async () => {
@@ -478,6 +497,7 @@ describe('StoreService', () => {
 
       expect(store).toEqual(makeStore());
       expect(storeRepo.save).toHaveBeenCalledWith(store);
+      expect(photoService.delete).not.toHaveBeenCalledWith(store.photo);
     });
   });
 
@@ -489,6 +509,17 @@ describe('StoreService', () => {
       await service.remove('store-1', author);
 
       expect(storeRepo.remove).toHaveBeenCalledWith(store);
+      expect(photoService.delete).toHaveBeenCalledWith(makeStore().photo);
+    });
+
+    it('keeps the photo if removing the store fails', async () => {
+      storeRepo.findOne.mockResolvedValue(makeStore());
+      storeRepo.remove.mockRejectedValue(new Error('db down'));
+
+      await expect(service.remove('store-1', author)).rejects.toThrow(
+        'db down',
+      );
+      expect(photoService.delete).not.toHaveBeenCalled();
     });
 
     it('forbids other users', async () => {
@@ -498,6 +529,7 @@ describe('StoreService', () => {
         ForbiddenException,
       );
       expect(storeRepo.remove).not.toHaveBeenCalled();
+      expect(photoService.delete).not.toHaveBeenCalled();
     });
 
     it('throws NotFoundException for an unknown store', async () => {
