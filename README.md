@@ -76,6 +76,8 @@ MAIL_FROM="Learn Nest <noreply@example.com>"
 PASSWORD_RESET_URL=http://localhost:3000/api/auth/reset
 ```
 
+The app checks these at startup and refuses to start if one is missing or invalid, listing every problem (see [src/config/env.validation.ts](src/config/env.validation.ts)). `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN` and `UPLOADS_FOLDER` are always required. With `NODE_ENV=production`, `MAIL_HOST`, `MAIL_FROM` and an https `PASSWORD_RESET_URL` are required too, and `JWT_SECRET` must be at least 32 characters (`openssl rand -base64 48`). `JWT_EXPIRES_IN` needs a unit (`1h`, `1d`): a bare number would mean milliseconds.
+
 ### Database schema and migrations
 
 The schema is defined in [prisma/schema.prisma](prisma/schema.prisma), and the SQL migrations that create it are in [prisma/migrations](prisma/migrations). Create the tables with:

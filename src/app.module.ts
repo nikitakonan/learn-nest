@@ -8,6 +8,7 @@ import { AuthModule } from './auth/auth.module';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { join } from 'path';
 import { PrismaModule } from './prisma/prisma.module';
+import { validateEnv } from './config/env.validation';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { PrismaModule } from './prisma/prisma.module';
     ConfigModule.forRoot({
       envFilePath: ['.env.development.local', '.env'],
       isGlobal: true,
+      validate: validateEnv,
     }),
     ServeStaticModule.forRoot({
       rootPath: join(__dirname, '..', 'public'),

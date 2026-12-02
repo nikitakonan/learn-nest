@@ -51,13 +51,13 @@ The Nest 12 packages are ESM-only. The CommonJS app loads them through Node's `r
 
 ## Environment
 
-Config is loaded through `ConfigModule` (global) from `.env.development.local`, then `.env`. The variables used are:
-- `PORT`, `NODE_ENV`
+Config is loaded through `ConfigModule` (global) from `.env.development.local`, then `.env`, and checked at startup by `validateEnv()` in [src/config/env.validation.ts](src/config/env.validation.ts): the app refuses to start if a variable is missing or invalid. When you add a variable, add it to `EnvironmentVariables` there and to its spec. Rules that apply only in production go in `validateEnv()` itself, because `@ValidateIf` turns off every rule on a property. The variables used are:
+- `PORT`, `NODE_ENV` (`development`, `production` or `test`)
 - `DATABASE_URL`: `postgresql://user:password@host:port/database`, plus `?sslmode=require` for TLS. Read by the app and by the Prisma CLI ([prisma.config.ts](prisma.config.ts) loads the same env files)
-- `JWT_SECRET`, `JWT_EXPIRES_IN`
+- `JWT_SECRET` (at least 32 characters in production), `JWT_EXPIRES_IN` (a number with a unit, such as `1d`)
 - `UPLOADS_FOLDER`: where resized store photos are written, normally inside `public/uploads`
-- `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASS`, `MAIL_FROM`: SMTP for `MailService`. Without `MAIL_HOST`, emails are logged instead of sent, and only the subject is logged in production
-- `PASSWORD_RESET_URL`: the base URL for reset links; the token is appended as the last path segment
+- `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASS`, `MAIL_FROM`: SMTP for `MailService`. Without `MAIL_HOST`, emails are logged instead of sent, and only the subject is logged in production. `MAIL_HOST` and `MAIL_FROM` are required in production
+- `PASSWORD_RESET_URL`: the base URL for reset links; the token is appended as the last path segment. Required in production, and must use https there
 
 ## Database
 
