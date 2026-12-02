@@ -16,10 +16,9 @@ import {
 import { createTestApp, TestApp } from './utils/test-app';
 
 /*
- * The limits in backlog #14. Each limit has a test that a value at the limit is
- * accepted, and one that a value just over it is rejected without saving
- * anything. The rejections that don't happen yet are marked `it.fails`; remove
- * `.fails` with the fix.
+ * The field and upload limits (backlog #14). Each limit has a test that a value
+ * at the limit is accepted, and one that a value just over it is rejected
+ * without saving anything.
  */
 
 const MB = 1024 * 1024;
@@ -165,7 +164,7 @@ describe('Limits (e2e)', () => {
       },
     );
 
-    it.fails.each(fields)(
+    it.each(fields)(
       'POST /stores rejects a %s over %i and saves nothing',
       async (_, max, values, message) => {
         const filesBefore = await readdir(uploads());
@@ -181,7 +180,7 @@ describe('Limits (e2e)', () => {
       },
     );
 
-    it.fails.each([
+    it.each([
       ['a name over 100', { name: chars(101) }, tooLong('name', 100)],
       [
         'more than 10 tags',
@@ -304,7 +303,7 @@ describe('Limits (e2e)', () => {
       }).expect(201);
     });
 
-    it.fails('rejects 1001 characters and saves nothing', async () => {
+    it('rejects 1001 characters and saves nothing', async () => {
       const { body } = await postReview(testApp, author.token, storeId, {
         text: chars(1001),
       }).expect(400);
@@ -324,7 +323,7 @@ describe('Limits (e2e)', () => {
       await search(chars(100)).expect(200);
     });
 
-    it.fails('rejects a q over 100 characters', async () => {
+    it('rejects a q over 100 characters', async () => {
       const { body } = await search(chars(101)).expect(400);
 
       expect(body.message).toContain(tooLong('q', 100));
@@ -380,7 +379,7 @@ describe('Limits (e2e)', () => {
       expect(body.message).toContain('email must be an email');
     });
 
-    it.fails.each<[string, UserFields, RegExp]>([
+    it.each<[string, UserFields, RegExp]>([
       ['a name of 101 characters', { name: chars(101) }, /name/],
       ...passwordsOverLimit.map((password): [string, UserFields, RegExp] => [
         `a password of ${password.length} characters (${Buffer.byteLength(password)} bytes)`,
@@ -397,28 +396,25 @@ describe('Limits (e2e)', () => {
       },
     );
 
-    it.fails(
-      'reset rejects a password over 72 bytes and keeps the link',
-      async () => {
-        await testApp
-          .http()
-          .post('/auth/forgot')
-          .send({ email: author.email })
-          .expect(200);
-        const token = testApp.mails
-          .at(-1)
-          .text.match(/\/reset\/([0-9a-f]{64})/)[1];
+    it('reset rejects a password over 72 bytes and keeps the link', async () => {
+      await testApp
+        .http()
+        .post('/auth/forgot')
+        .send({ email: author.email })
+        .expect(200);
+      const token = testApp.mails
+        .at(-1)
+        .text.match(/\/reset\/([0-9a-f]{64})/)[1];
 
-        const { body } = await testApp
-          .http()
-          .post(`/auth/reset/${token}`)
-          .send({ password: chars(73), passwordConfirm: chars(73) })
-          .expect(400);
+      const { body } = await testApp
+        .http()
+        .post(`/auth/reset/${token}`)
+        .send({ password: chars(73), passwordConfirm: chars(73) })
+        .expect(400);
 
-        expect(JSON.stringify(body.message)).toMatch(/password/);
-        await testApp.http().get(`/auth/reset/${token}`).expect(200);
-      },
-    );
+      expect(JSON.stringify(body.message)).toMatch(/password/);
+      await testApp.http().get(`/auth/reset/${token}`).expect(200);
+    });
 
     describe('PATCH /user/account', () => {
       const update = (fields: object): Test =>
@@ -453,17 +449,14 @@ describe('Limits (e2e)', () => {
         expect(await account()).toEqual(before);
       });
 
-      it.fails(
-        'rejects a name of 101 characters and keeps the account',
-        async () => {
-          const before = await account();
+      it('rejects a name of 101 characters and keeps the account', async () => {
+        const before = await account();
 
-          const { body } = await update({ name: chars(101) }).expect(400);
+        const { body } = await update({ name: chars(101) }).expect(400);
 
-          expect(body.message).toContain(tooLong('name', 100));
-          expect(await account()).toEqual(before);
-        },
-      );
+        expect(body.message).toContain(tooLong('name', 100));
+        expect(await account()).toEqual(before);
+      });
     });
   });
 });

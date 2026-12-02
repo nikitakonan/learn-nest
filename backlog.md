@@ -41,7 +41,8 @@ Follow-ups found while porting `learn-node`. All features from the original are 
 - [ ] **13. Create missing tags, matching names case-insensitively**
   `POST /stores` and `PATCH /stores/:id` link only tags that already exist and silently drop the rest (`StoreService.findTags()`), and only the seed script creates tags. A store sent with only unknown tags is therefore saved with none, although `CreateStoreDto` requires at least one. Matching is also case-sensitive, so `wifi` doesn't find `Wifi`. Create the tags that don't exist, match names case-insensitively, and keep the casing of whichever spelling was created first. Add a case-insensitive unique index on the tag name (for example on `lower(name)`), insert with `ON CONFLICT DO NOTHING` and read the tags back, so two requests at once can't create the same tag twice. Make `GET /tags/:tag` case-insensitive too. The tests exist and are marked `it.fails` in `stores.e2e-spec.ts` (the `tags` block under `POST /stores`, and "matches the tag whatever its case" under `GET /tags`): unknown tags are created on POST and PATCH, `wifi` reuses `Wifi`, a tag repeated in one request is linked once, two stores adding the same new tag at once create it once, and `/tags/wifi` lists the `Wifi` stores.
 
-- [ ] **14. Limit field lengths and upload size**
+- [x] **14. Limit field lengths and upload size**
+  Done, in the DTOs (`MaxLength`, `ArrayMaxSize` and the new `MaxBytes` for passwords) and, for photos, with item 18. The database columns are still unbounded `varchar`: changing them needs a migration (item 8).
   No string field has a maximum length (the columns are unbounded `varchar`), and `FileInterceptor` has no `limits`, so a photo of any size is buffered in memory. Add these limits:
   - Store `name` 1–100 characters, `address` 1–200, `description` up to 2000.
   - Tag names 1–30 characters, at most 10 tags per store.
@@ -49,7 +50,7 @@ Follow-ups found while porting `learn-node`. All features from the original are 
   - User `name` 1–100 characters, `email` up to 254.
   - `password` 8–72 bytes. bcrypt ignores everything after 72 bytes, so two longer passwords that share their first 72 bytes both work. Check the byte length (`Buffer.byteLength`), because non-ASCII characters take more than one byte.
   - Search `q` up to 100 characters.
-  - Done: photos up to 5 MB (multer `limits.fileSize`, which Nest turns into a 413), JPEG or PNG only (jimp 0.22 can't read WebP or HEIC), and at most 25 megapixels. jimp decodes the whole image into memory, so a small, highly compressed image with huge dimensions can use gigabytes. Read the dimensions from the header before decoding.
+  - Photos up to 5 MB (multer `limits.fileSize`, which Nest turns into a 413), JPEG or PNG only (jimp 0.22 can't read WebP or HEIC), and at most 25 megapixels. jimp decodes the whole image into memory, so a small, highly compressed image with huge dimensions can use gigabytes. Read the dimensions from the header before decoding.
 
   The tests exist in `limits.e2e-spec.ts`: a value at each limit is accepted, and one just over it is rejected without saving anything. The rejections are marked `it.fails`, except the 255-character email, which `@IsEmail()` already rejects.
 
