@@ -1,3 +1,4 @@
+import { JwtService } from '@nestjs/jwt';
 import { User } from '../src/user/entities/user.entity';
 import {
   createTestApp,
@@ -142,6 +143,55 @@ describe('Auth (e2e)', () => {
       const [header, payload] = access_token.split('.');
 
       await account(`${header}.${payload}.forged-signature`).expect(401);
+    });
+
+    // Signs with the app's secret but without its default expiry, so a test
+    // can set `exp` itself.
+    const sign = (payload: object) =>
+      new JwtService({ secret: process.env.JWT_SECRET }).signAsync(payload);
+
+    it('rejects an expired token', async () => {
+      const { user } = await registerAndLogin(testApp);
+      const now = Math.floor(Date.now() / 1000);
+
+      // The same token that hasn't expired works, so the expiry causes the 401.
+      await account(await sign({ sub: user.id, exp: now + 60 })).expect(200);
+      await account(
+        await sign({ sub: user.id, iat: now - 120, exp: now - 60 }),
+      ).expect(401);
+    });
+
+    it('rejects an unsigned token (alg: none)', async () => {
+      const { access_token } = await registerAndLogin(testApp);
+      const payload = access_token.split('.')[1];
+      const header = Buffer.from(
+        JSON.stringify({ alg: 'none', typ: 'JWT' }),
+      ).toString('base64url');
+
+      await account(`${header}.${payload}.`).expect(401);
+    });
+
+    it.each(['Token', 'Basic', 'bearer:'])(
+      'rejects a valid token sent with the scheme %j',
+      async (scheme) => {
+        const { access_token } = await registerAndLogin(testApp);
+
+        await testApp
+          .http()
+          .get('/user/account')
+          .set('Authorization', `${scheme} ${access_token}`)
+          .expect(401);
+      },
+    );
+
+    it('rejects a valid token sent without a scheme', async () => {
+      const { access_token } = await registerAndLogin(testApp);
+
+      await testApp
+        .http()
+        .get('/user/account')
+        .set('Authorization', access_token)
+        .expect(401);
     });
 
     it('rejects a valid token once its user no longer exists', async () => {

@@ -50,7 +50,10 @@ export interface StoreFields {
   tags?: string;
 }
 
-/** Sends POST /stores as multipart form-data, with a photo unless `photo` is null. */
+/**
+ * Sends POST /stores as multipart form-data, with a photo unless `photo` is
+ * null. A null token sends the request without logging in.
+ */
 export function postStore(
   testApp: TestApp,
   token: string,
@@ -65,10 +68,7 @@ export function postStore(
     tags: 'Wifi',
     ...fields,
   };
-  const req = testApp
-    .http()
-    .post('/stores')
-    .set('Authorization', `Bearer ${token}`);
+  const req = testApp.http().post('/stores').set(auth(token));
   for (const [key, value] of Object.entries(values)) {
     req.field(key, String(value));
   }
@@ -92,6 +92,7 @@ export async function createStore(
   return body as { id: string; slug: string; name: string; photo: string };
 }
 
+/** Sends POST /stores/:id/reviews. A null token sends it without logging in. */
 export function postReview(
   testApp: TestApp,
   token: string,
@@ -101,8 +102,10 @@ export function postReview(
   return testApp
     .http()
     .post(`/stores/${storeId}/reviews`)
-    .set('Authorization', `Bearer ${token}`)
+    .set(auth(token))
     .send({ text: 'Lovely place', rating: 5, ...review });
 }
 
-export const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+/** The Authorization header for a token; no header for a null token. */
+export const auth = (token: string | null): Record<string, string> =>
+  token ? { Authorization: `Bearer ${token}` } : {};

@@ -38,6 +38,7 @@ E2E tests use supertest against the real `AppModule` and a throwaway PostGIS dat
 - [test/setup/env.ts](test/setup/env.ts) points `DATABASE_*` at the container before `ConfigModule` loads, so `.env.development.local` can't send the tests to the dev database. It also sets `NODE_ENV=development` so `synchronize` creates the schema.
 - `createTestApp()` in [test/utils/test-app.ts](test/utils/test-app.ts) boots the app with `configureApp()` (the same pipes as `main.ts`) and replaces `MailService` with one that captures emails in `mails`. Call `reset()` in `beforeEach` to truncate all tables. Test files run one at a time because they share the database.
 - [test/utils/fixtures.ts](test/utils/fixtures.ts) has helpers for users, stores (multipart with [test/fixtures/photo.png](test/fixtures/photo.png)), reviews and map points. Stores only link tags that already exist, so call `seedTags()` first.
+- [test/access.e2e-spec.ts](test/access.e2e-spec.ts) has the permission table: the expected status of every protected route for an anonymous user, another user and the store's author. When you add or change a protected route, add it to `permissions` and to `send()` there.
 - App-wide setup such as global pipes belongs in [src/configure-app.ts](src/configure-app.ts), not `main.ts`, so the e2e tests get it too.
 
 The Nest 12 packages are ESM-only. The CommonJS app loads them through Node's `require(esm)`; Vitest loads them natively.
