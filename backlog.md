@@ -12,6 +12,7 @@ Follow-ups found while porting `learn-node`. All features from the original are 
 
 - [ ] **3. Hide the author's email in public store responses**
   `GET /stores`, `/stores/:id`, `/tags` and the other public routes return each store's `author.email` (and each review author's). Only `password` and the reset fields are excluded today. Add `@Exclude()` to `User.email` and check that `GET /user/account` and the login response still return it. They build their responses from DTOs, so they should.
+  The tests exist: `responses.e2e-spec.ts` has "hides the authors' emails" for every route that returns an author, marked `it.fails`, and checks that the account and login still return the user's own email. With the fix, remove `.fails` and add `email` to the sweep for the public routes.
 
 ## Data consistency
 
@@ -23,17 +24,19 @@ Follow-ups found while porting `learn-node`. All features from the original are 
 
 - [ ] **9. Generate store slugs that can't collide**
   `StoreService.generateSlug()` counts the stores whose slug contains the new one (`LIKE %slug%`) and appends count + 1. That number can already be taken: if `coffee-corner` and `coffee-corner-2` exist and `coffee-corner` is deleted, the next "Coffee Corner" gets `coffee-corner-2` again and the save fails with a 500 on the unique `slug` constraint. The substring match also counts unrelated slugs (`tea` matches `green-tea-house`). Match only `slug` and `slug-<n>` and use the highest `n` + 1, and retry on a unique violation (`isUniqueViolation`) to cover concurrent creates.
+  The tests exist and are marked `it.fails` in `stores.e2e-spec.ts` ("does not reuse a number that is still taken after a delete" and "ignores other slugs that merely contain the new one"). The concurrent case has no test, because a race that only sometimes happens can't be marked `it.fails` reliably.
 
 ## API behaviour
 
 - [ ] **11. Return 400 for a non-numeric `page`**
-  `GET /stores?page=abc` returns page 1 with 200, although Swagger documents a 400. The global `ValidationPipe` (`transform: true`) converts `'abc'` to `NaN`, and `DefaultValuePipe` then treats `NaN` as missing and substitutes 1. Put the paging parameter in a query DTO (`@Type(() => Number)`, `@IsInt()`, `@Min(1)`, default 1) instead of `DefaultValuePipe` + `ParseIntPipe`, and change the "treats a non-numeric page as page 1" test in `stores.e2e-spec.ts` to expect 400.
+  `GET /stores?page=abc` returns page 1 with 200, although Swagger documents a 400. The global `ValidationPipe` (`transform: true`) converts `'abc'` to `NaN`, and `DefaultValuePipe` then treats `NaN` as missing and substitutes 1. Put the paging parameter in a query DTO (`@Type(() => Number)`, `@IsInt()`, `@Min(1)`, default 1) instead of `DefaultValuePipe` + `ParseIntPipe`. The test exists and is marked `it.fails` in `stores.e2e-spec.ts` ("rejects page=abc / page=2abc with 400"). `page=1.5` already returns 400, but the message ("numeric string is expected") doesn't name the parameter.
 
 - [ ] **12. Let review authors edit and delete their reviews**
   Reviews can only be created today (`POST /stores/:storeId/reviews`). Add `PATCH /stores/:storeId/reviews/:id` (partial `text` and/or `rating`, same validation as `CreateReviewDto`) and `DELETE /stores/:storeId/reviews/:id`, both behind `JwtAuthGuard` and allowed only for the review's author (403 for anyone else, including the store's author; 404 if the review doesn't exist or belongs to another store). Users may post several reviews of the same store, and store authors may review their own stores, so neither is restricted. Write the e2e tests first: author edits and deletes, other user gets 403 with the review unchanged, anonymous gets 401, wrong store id gets 404, and `/stores/top` averages change after an edit or delete.
+  The tests exist and are marked `it.fails`: "editing and deleting" in `reviews.e2e-spec.ts`, and `pendingPermissions` in `access.e2e-spec.ts`. With the fix, move those rows into `permissions`.
 
 - [ ] **13. Create missing tags, matching names case-insensitively**
-  `POST /stores` and `PATCH /stores/:id` link only tags that already exist and silently drop the rest (`StoreService.findTags()`), and only the seed script creates tags. A store sent with only unknown tags is therefore saved with none, although `CreateStoreDto` requires at least one. Matching is also case-sensitive, so `wifi` doesn't find `Wifi`. Create the tags that don't exist, match names case-insensitively, and keep the casing of whichever spelling was created first. Add a case-insensitive unique index on the tag name (for example on `lower(name)`), insert with `ON CONFLICT DO NOTHING` and read the tags back, so two requests at once can't create the same tag twice. Make `GET /tags/:tag` case-insensitive too. Write the e2e tests first: unknown tags are created, `wifi` reuses `Wifi`, a tag repeated in one request is linked once, and `/tags/wifi` lists the `Wifi` stores. Replace the "ignores tags that do not exist" test in `stores.e2e-spec.ts`.
+  `POST /stores` and `PATCH /stores/:id` link only tags that already exist and silently drop the rest (`StoreService.findTags()`), and only the seed script creates tags. A store sent with only unknown tags is therefore saved with none, although `CreateStoreDto` requires at least one. Matching is also case-sensitive, so `wifi` doesn't find `Wifi`. Create the tags that don't exist, match names case-insensitively, and keep the casing of whichever spelling was created first. Add a case-insensitive unique index on the tag name (for example on `lower(name)`), insert with `ON CONFLICT DO NOTHING` and read the tags back, so two requests at once can't create the same tag twice. Make `GET /tags/:tag` case-insensitive too. The tests exist and are marked `it.fails` in `stores.e2e-spec.ts` (the `tags` block under `POST /stores`, and "matches the tag whatever its case" under `GET /tags`): unknown tags are created on POST and PATCH, `wifi` reuses `Wifi`, a tag repeated in one request is linked once, two stores adding the same new tag at once create it once, and `/tags/wifi` lists the `Wifi` stores.
 
 - [ ] **14. Limit field lengths and upload size**
   No string field has a maximum length (the columns are unbounded `varchar`), and `FileInterceptor` has no `limits`, so a photo of any size is buffered in memory. Add these limits:
@@ -45,7 +48,7 @@ Follow-ups found while porting `learn-node`. All features from the original are 
   - Search `q` up to 100 characters.
   - Photos up to 5 MB (multer `limits.fileSize`, which Nest turns into a 413), JPEG or PNG only (jimp 0.22 can't read WebP or HEIC), and at most 25 megapixels. jimp decodes the whole image into memory, so a small, highly compressed image with huge dimensions can use gigabytes. Read the dimensions from the header before decoding.
 
-  Write the tests first: a value at each limit is accepted, and one just over it is rejected without saving anything.
+  The tests exist in `limits.e2e-spec.ts`: a value at each limit is accepted, and one just over it is rejected without saving anything. The rejections are marked `it.fails`, except the 255-character email, which `@IsEmail()` already rejects.
 
 ## Performance
 
@@ -58,7 +61,7 @@ Follow-ups found while porting `learn-node`. All features from the original are 
   `PhotoService.resizeAndUpload()` resizes every photo to 800px wide, so a 400px upload is scaled up to 800px: a bigger file with no extra detail. Decide whether that's wanted. If not, resize only photos wider than 800px and save smaller ones as they are. Update the "enlarges a photo narrower than 800px" test in `photo.service.spec.ts` to match.
 
 - [ ] **15. Delete photos that are no longer used**
-  Deleting a store, or replacing its photo through `PATCH /stores/:id`, leaves the old file in `UPLOADS_FOLDER`. Delete the old file once the database change has succeeded. If deleting the file fails, log the error and don't fail the request. Write the e2e tests first: after a store is deleted or its photo replaced, the old file is gone.
+  Deleting a store, or replacing its photo through `PATCH /stores/:id`, leaves the old file in `UPLOADS_FOLDER`. Delete the old file once the database change has succeeded. If deleting the file fails, log the error and don't fail the request. The tests exist and are marked `it.fails` in `stores.e2e-spec.ts` ("deletes the store's photo" and "deletes the old photo when a new one replaces it"). "deletes the store even when its photo file is already gone" passes today and must keep passing.
 
 - [ ] **18. Reject photos jimp can't read, and name files by their real type**
   `FileTypeValidator` checks the file's magic bytes and accepts any `image/*` type, so two kinds of upload get past it and fail later:

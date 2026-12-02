@@ -1,7 +1,8 @@
 import jimp from 'jimp';
-import { readdir } from 'node:fs/promises';
+import { readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Review } from '../src/review/entities/review.entity';
+import { Tag } from '../src/store/entities/tag.entity';
 import {
   auth,
   createStore,
@@ -76,19 +77,132 @@ describe('Stores (e2e)', () => {
       expect(body.author).not.toHaveProperty('resetPasswordToken');
     });
 
-    it('ignores tags that do not exist', async () => {
-      const { body } = await postStore(testApp, author.token, {
-        tags: 'Wifi,Made Up',
-      }).expect(201);
+    describe('tags', () => {
+      const tagNames = (body: { tags: { name: string }[] }) =>
+        body.tags.map((tag) => tag.name).sort();
+      /** The tags whose names match `name`, ignoring case. */
+      const tagsNamed = (name: string) =>
+        testApp.dataSource
+          .getRepository(Tag)
+          .createQueryBuilder('tag')
+          .where('lower(tag.name) = lower(:name)', { name })
+          .getMany();
 
-      expect(body.tags.map((tag) => tag.name)).toEqual(['Wifi']);
+      // Known gap, backlog #13: unknown tags are dropped today, and names match
+      // case-sensitively. Remove `.fails` with the fix.
+      it.fails('creates tags that do not exist yet', async () => {
+        const { body } = await postStore(testApp, author.token, {
+          tags: 'Wifi,Made Up',
+        }).expect(201);
+
+        expect(tagNames(body)).toEqual(['Made Up', 'Wifi']);
+        const tags = await testApp.http().get('/tags').expect(200);
+        expect(tags.body.tags).toContainEqual({ name: 'Made Up', count: 1 });
+      });
+
+      it.fails(
+        'reuses an existing tag whatever its case, keeping its spelling',
+        async () => {
+          const { body } = await postStore(testApp, author.token, {
+            tags: 'wifi,OPEN LATE',
+          }).expect(201);
+
+          expect(tagNames(body)).toEqual(['Open Late', 'Wifi']);
+          expect(await tagsNamed('wifi')).toHaveLength(1);
+        },
+      );
+
+      it.fails(
+        'links a tag repeated in one request once, spelt as first sent',
+        async () => {
+          const { body } = await postStore(testApp, author.token, {
+            tags: 'Board Games, board games, BOARD GAMES',
+          }).expect(201);
+
+          expect(tagNames(body)).toEqual(['Board Games']);
+          expect(await tagsNamed('board games')).toHaveLength(1);
+        },
+      );
+
+      it.fails(
+        'creates a new tag once when two stores add it at the same time',
+        async () => {
+          const responses = await Promise.all(
+            ['First', 'Second'].map((name) =>
+              postStore(testApp, author.token, { name, tags: 'Brand New' }),
+            ),
+          );
+
+          for (const res of responses) {
+            expect(res.status).toBe(201);
+            expect(tagNames(res.body)).toEqual(['Brand New']);
+          }
+          expect(await tagsNamed('brand new')).toHaveLength(1);
+        },
+      );
+
+      it.fails('creates missing tags on PATCH /stores/:id too', async () => {
+        const store = await createStore(testApp, author.token);
+
+        const { body } = await testApp
+          .http()
+          .patch(`/stores/${store.id}`)
+          .set(auth(author.token))
+          .send({ tags: ['vegan', 'Dog Friendly'] })
+          .expect(200);
+
+        expect(tagNames(body)).toEqual(['Dog Friendly', 'Vegan']);
+      });
     });
 
-    it('numbers the slug of a store with an existing name', async () => {
-      await createStore(testApp, author.token);
-      const second = await createStore(testApp, otherUser.token);
+    describe('slugs', () => {
+      it('numbers the slug of a store with an existing name', async () => {
+        await createStore(testApp, author.token);
+        const second = await createStore(testApp, otherUser.token);
 
-      expect(second.slug).toBe('coffee-corner-2');
+        expect(second.slug).toBe('coffee-corner-2');
+      });
+
+      // Known bug, backlog #9: the count of matching slugs is 1 again, so the
+      // new store gets coffee-corner-2 and the save fails with 500. Remove
+      // `.fails` with the fix.
+      it.fails(
+        'does not reuse a number that is still taken after a delete',
+        async () => {
+          const first = await createStore(testApp, author.token);
+          const second = await createStore(testApp, author.token);
+          expect(second.slug).toBe('coffee-corner-2');
+          await testApp
+            .http()
+            .delete(`/stores/${first.id}`)
+            .set(auth(author.token))
+            .expect(200);
+
+          const third = await createStore(testApp, author.token);
+
+          expect(third.slug).not.toBe('coffee-corner-2');
+          const { body } = await testApp
+            .http()
+            .get(`/stores/slug/${third.slug}`)
+            .expect(200);
+          expect(body.id).toBe(third.id);
+        },
+      );
+
+      // Known bug, backlog #9: `tea` matches `green-tea-house` as a substring,
+      // so the store gets tea-2. Remove `.fails` with the fix.
+      it.fails(
+        'ignores other slugs that merely contain the new one',
+        async () => {
+          await createStore(testApp, author.token, { name: 'Green Tea House' });
+
+          const store = await createStore(testApp, author.token, {
+            name: 'Tea',
+          });
+
+          expect(store.slug).toBe('tea');
+        },
+      );
     });
 
     it('requires login', async () => {
@@ -241,16 +355,20 @@ describe('Stores (e2e)', () => {
       expect(second.body.data.map((store) => store.name)).toEqual(['Store 1']);
     });
 
-    it.each(['0', '-1'])('rejects page=%s', async (page) => {
+    it.each(['0', '-1', '1.5'])('rejects page=%s', async (page) => {
       await testApp.http().get(`/stores?page=${page}`).expect(400);
     });
 
-    // Swagger documents a 400 here, but the global ValidationPipe turns 'abc'
-    // into NaN and DefaultValuePipe then replaces NaN with the default page.
-    it('treats a non-numeric page as page 1 (current behaviour)', async () => {
-      const { body } = await testApp.http().get('/stores?page=abc').expect(200);
+    // Known bug, backlog #11: the global ValidationPipe turns 'abc' into NaN and
+    // DefaultValuePipe then replaces NaN with page 1, so this returns 200.
+    // Remove `.fails` with the fix.
+    it.fails.each(['abc', '2abc'])('rejects page=%s with 400', async (page) => {
+      const { body } = await testApp
+        .http()
+        .get(`/stores?page=${page}`)
+        .expect(400);
 
-      expect(body.paging.page).toBe(1);
+      expect(JSON.stringify(body.message)).toMatch(/page/);
     });
 
     it('rejects a page past the last one', async () => {
@@ -352,6 +470,18 @@ describe('Stores (e2e)', () => {
       expect(body.photo).toMatch(/\.jpeg$/);
     });
 
+    // Known gap, backlog #15: the replaced photo stays in the uploads folder.
+    // Remove `.fails` with the fix.
+    it.fails('deletes the old photo when a new one replaces it', async () => {
+      const { body } = await patch(author.token)
+        .attach('photo', photoPng, 'new.png')
+        .expect(200);
+
+      const files = await readdir(uploads());
+      expect(files).toContain(body.photo);
+      expect(files).not.toContain(store.photo);
+    });
+
     it('forbids other users and leaves the store unchanged', async () => {
       await patch(otherUser.token).send({ name: 'Hijacked' }).expect(403);
 
@@ -440,7 +570,35 @@ describe('Stores (e2e)', () => {
       ).resolves.toBe(0);
     });
 
-    it('forbids other users', async () => {
+    // Known gap, backlog #15: the photo stays in the uploads folder. Remove
+    // `.fails` with the fix.
+    it.fails("deletes the store's photo", async () => {
+      const store = await createStore(testApp, author.token);
+      await expect(readdir(uploads())).resolves.toContain(store.photo);
+
+      await testApp
+        .http()
+        .delete(`/stores/${store.id}`)
+        .set(auth(author.token))
+        .expect(200);
+
+      await expect(readdir(uploads())).resolves.not.toContain(store.photo);
+    });
+
+    it('deletes the store even when its photo file is already gone', async () => {
+      const store = await createStore(testApp, author.token);
+      await rm(join(uploads(), store.photo));
+
+      await testApp
+        .http()
+        .delete(`/stores/${store.id}`)
+        .set(auth(author.token))
+        .expect(200);
+
+      await testApp.http().get(`/stores/${store.id}`).expect(404);
+    });
+
+    it('forbids other users and keeps the photo', async () => {
       const store = await createStore(testApp, author.token);
 
       await testApp
@@ -449,6 +607,7 @@ describe('Stores (e2e)', () => {
         .set(auth(otherUser.token))
         .expect(403);
       await testApp.http().get(`/stores/${store.id}`).expect(200);
+      await expect(readdir(uploads())).resolves.toContain(store.photo);
     });
 
     it('returns 404 for an unknown store', async () => {
@@ -691,6 +850,14 @@ describe('Stores (e2e)', () => {
       expect(body.stores.map((store) => store.name)).toEqual(['B', 'A']);
       const a = body.stores.find((store) => store.name === 'A');
       expect(a.tags.map((tag) => tag.name).sort()).toEqual(['Vegan', 'Wifi']);
+    });
+
+    // Known gap, backlog #13: the tag filter is case-sensitive. Remove `.fails`
+    // with the fix.
+    it.fails('matches the tag whatever its case', async () => {
+      const { body } = await testApp.http().get('/tags/wifi').expect(200);
+
+      expect(body.stores.map((store) => store.name)).toEqual(['B', 'A']);
     });
 
     it('returns no stores for an unused tag', async () => {

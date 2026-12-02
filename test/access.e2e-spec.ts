@@ -36,15 +36,28 @@ const permissions: [
   ['GET /user/hearts', 401, 200, 200],
 ];
 
-const permissionCases = permissions.flatMap(([route, ...statuses]) =>
-  roles.map((role, i) => [route, role, statuses[i]] as const),
-);
+/**
+ * Routes that don't exist yet (backlog #12). `otherUser` wrote the review they
+ * act on, so the store's author may not change it. Move these rows into
+ * `permissions` with the fix.
+ */
+const pendingPermissions: typeof permissions = [
+  ['PATCH /stores/:id/reviews/:reviewId', 401, 200, 403],
+  ['DELETE /stores/:id/reviews/:reviewId', 401, 200, 403],
+];
+
+const toCases = (table: typeof permissions) =>
+  table.flatMap(([route, ...statuses]) =>
+    roles.map((role, i) => [route, role, statuses[i]] as const),
+  );
+const permissionCases = toCases(permissions);
 
 describe('Access control (e2e)', () => {
   let testApp: TestApp;
   let users: Record<Exclude<Role, 'anonymous'>, { id: string; token: string }>;
   let tokens: Record<Role, string | null>;
   let storeId: string;
+  let reviewId: string;
 
   beforeAll(async () => {
     testApp = await createTestApp();
@@ -63,6 +76,9 @@ describe('Access control (e2e)', () => {
       otherUser: users.otherUser.token,
     };
     storeId = (await createStore(testApp, users.author.token)).id;
+    reviewId = (
+      await postReview(testApp, users.otherUser.token, storeId).expect(201)
+    ).body.id;
   });
 
   afterAll(async () => {
@@ -95,6 +111,15 @@ describe('Access control (e2e)', () => {
           .send({ name: 'Renamed' });
       case 'GET /user/hearts':
         return http.get('/user/hearts').set(auth(token));
+      case 'PATCH /stores/:id/reviews/:reviewId':
+        return http
+          .patch(`/stores/${id}/reviews/${reviewId}`)
+          .set(auth(token))
+          .send({ rating: 1 });
+      case 'DELETE /stores/:id/reviews/:reviewId':
+        return http
+          .delete(`/stores/${id}/reviews/${reviewId}`)
+          .set(auth(token));
     }
     throw new Error(`No request for ${route}`);
   };
@@ -117,6 +142,21 @@ describe('Access control (e2e)', () => {
 
   describe('protected routes', () => {
     it.each(permissionCases)(
+      '%s as %s returns %i',
+      async (route, role, status) => {
+        const before = await state();
+
+        await send(route, tokens[role]).expect(status);
+
+        if (status >= 400) {
+          expect(await state()).toEqual(before);
+        }
+      },
+    );
+
+    // Known gap, backlog #12: these routes return 404 for everyone. Remove
+    // `.fails` with the fix.
+    it.fails.each(toCases(pendingPermissions))(
       '%s as %s returns %i',
       async (route, role, status) => {
         const before = await state();
@@ -197,6 +237,8 @@ describe('Access control (e2e)', () => {
     it.each(['id', 'author', 'store', 'created'])(
       'POST /stores/:id/reviews rejects %s and saves no review',
       async (field) => {
+        const before = await state();
+
         const { body } = await testApp
           .http()
           .post(`/stores/${storeId}/reviews`)
@@ -205,11 +247,7 @@ describe('Access control (e2e)', () => {
           .expect(400);
 
         expect(body.message).toContain(notAllowed(field));
-        const store = await testApp
-          .http()
-          .get(`/stores/${storeId}`)
-          .expect(200);
-        expect(store.body.reviews).toEqual([]);
+        expect(await state()).toEqual(before);
       },
     );
 

@@ -15,19 +15,24 @@ const missingId = '00000000-0000-4000-8000-000000000000';
 /** Fields of a user that no response may contain. */
 const secretFields = ['password', 'resetPasswordToken', 'resetPasswordExpires'];
 
-/** Paths in `value` (e.g. `body[0].author.password`) whose key is a secret field. */
-const findSecretFields = (value: unknown, path = 'body'): string[] => {
+/** Paths in `value` (e.g. `body[0].author.password`) whose key is in `keys`. */
+const findFields = (
+  value: unknown,
+  keys: string[],
+  path = 'body',
+): string[] => {
   if (Array.isArray(value)) {
-    return value.flatMap((item, i) => findSecretFields(item, `${path}[${i}]`));
+    return value.flatMap((item, i) => findFields(item, keys, `${path}[${i}]`));
   }
   if (value && typeof value === 'object') {
     return Object.entries(value).flatMap(([key, child]) => [
-      ...(secretFields.includes(key) ? [`${path}.${key}`] : []),
-      ...findSecretFields(child, `${path}.${key}`),
+      ...(keys.includes(key) ? [`${path}.${key}`] : []),
+      ...findFields(child, keys, `${path}.${key}`),
     ]);
   }
   return [];
 };
+const findSecretFields = (value: unknown) => findFields(value, secretFields);
 
 /** Checks the error body that `ErrorResponseDto` documents. */
 const expectErrorBody = (res: Response) => {
@@ -210,6 +215,66 @@ describe('Response format (e2e)', () => {
       });
 
       expect(findSecretFields(body)).toEqual([]);
+    });
+
+    // Known gap, backlog #3: these responses include `author.email`. Remove
+    // `.fails` with the fix, then fold `email` into the sweep above for every
+    // route but the user's own account and login. /stores/search and
+    // /stores/near don't load authors, so they already pass.
+    it.fails.each<[string, () => Test]>([
+      ['GET /stores', () => testApp.http().get('/stores')],
+      ['GET /stores/:id', () => testApp.http().get(`/stores/${storeId}`)],
+      [
+        'GET /stores/slug/:slug',
+        () => testApp.http().get('/stores/slug/coffee-corner'),
+      ],
+      ['GET /stores/top', () => testApp.http().get('/stores/top')],
+      ['GET /tags', () => testApp.http().get('/tags')],
+      ['GET /tags/:tag', () => testApp.http().get('/tags/Wifi')],
+      [
+        'GET /user/hearts',
+        () => testApp.http().get('/user/hearts').set(auth(otherUser.token)),
+      ],
+      ['POST /stores', () => postStore(testApp, author.token, { name: 'New' })],
+      [
+        'PATCH /stores/:id',
+        () =>
+          testApp
+            .http()
+            .patch(`/stores/${storeId}`)
+            .set(auth(author.token))
+            .send({ name: 'Renamed' }),
+      ],
+      [
+        'POST /stores/:id/reviews',
+        () => postReview(testApp, otherUser.token, storeId),
+      ],
+    ])("%s hides the authors' emails", async (_, send) => {
+      const { body } = await send().expect((res) => {
+        expect(res.status).toBeLessThan(300);
+      });
+
+      expect(JSON.stringify(body)).toMatch(/"author"/);
+      expect(findFields(body, ['email'])).toEqual([]);
+    });
+
+    it.each([
+      [
+        'GET /user/account',
+        () => testApp.http().get('/user/account').set(auth(otherUser.token)),
+      ],
+      [
+        'POST /auth/login',
+        () =>
+          testApp
+            .http()
+            .post('/auth/login')
+            .send({ email: otherUser.email, password: 'secret123' }),
+      ],
+    ])("%s still returns the user's own email", async (_, send) => {
+      const { body } = await send().expect(200);
+
+      expect(body.email ?? body.user.email).toBe(otherUser.email);
     });
   });
 });

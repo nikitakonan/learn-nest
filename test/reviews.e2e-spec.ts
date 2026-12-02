@@ -1,5 +1,13 @@
-import { createStore, newUser, postReview, seedTags } from './utils/fixtures';
+import {
+  auth,
+  createStore,
+  newUser,
+  postReview,
+  seedTags,
+} from './utils/fixtures';
 import { createTestApp, TestApp } from './utils/test-app';
+
+const missingId = '00000000-0000-4000-8000-000000000000';
 
 describe('Reviews (e2e)', () => {
   let testApp: TestApp;
@@ -109,11 +117,7 @@ describe('Reviews (e2e)', () => {
   });
 
   it('returns 404 for an unknown store', async () => {
-    await postReview(
-      testApp,
-      reviewer.token,
-      '00000000-0000-4000-8000-000000000000',
-    ).expect(404);
+    await postReview(testApp, reviewer.token, missingId).expect(404);
   });
 
   it('returns 400 for a store id that is not a UUID', async () => {
@@ -126,5 +130,148 @@ describe('Reviews (e2e)', () => {
       .post(`/stores/${storeId}/reviews`)
       .send({ text: 'Hi', rating: 5 })
       .expect(401);
+  });
+
+  // Known gap, backlog #12: reviews can't be edited or deleted yet, so these
+  // routes return 404. Remove `.fails` with the fix, and move the review rows
+  // in access.e2e-spec.ts into its `permissions` table.
+  describe('editing and deleting', () => {
+    let reviewId: string;
+
+    beforeEach(async () => {
+      const { body } = await postReview(testApp, reviewer.token, storeId, {
+        text: 'Great coffee',
+        rating: 4,
+      }).expect(201);
+      reviewId = body.id;
+    });
+
+    const edit = (token: string | null, body: object, store = storeId) =>
+      testApp
+        .http()
+        .patch(`/stores/${store}/reviews/${reviewId}`)
+        .set(auth(token))
+        .send(body);
+    const remove = (token: string | null, store = storeId) =>
+      testApp
+        .http()
+        .delete(`/stores/${store}/reviews/${reviewId}`)
+        .set(auth(token));
+    const expectUnchanged = async () => {
+      expect(await storedReviews()).toMatchObject([
+        { text: 'Great coffee', rating: 4, author: { id: reviewer.id } },
+      ]);
+    };
+
+    it.fails('lets the author edit the text and rating', async () => {
+      const { body } = await edit(reviewer.token, {
+        text: 'Even better',
+        rating: 5,
+      }).expect(200);
+
+      expect(body).toMatchObject({
+        id: reviewId,
+        text: 'Even better',
+        rating: 5,
+        author: { id: reviewer.id },
+      });
+      expect(await storedReviews()).toMatchObject([
+        { text: 'Even better', rating: 5 },
+      ]);
+    });
+
+    it.fails('keeps the fields an edit leaves out', async () => {
+      await edit(reviewer.token, { rating: 2 }).expect(200);
+
+      expect(await storedReviews()).toMatchObject([
+        { text: 'Great coffee', rating: 2 },
+      ]);
+    });
+
+    it.fails.each([
+      ['a rating of 6', { rating: 6 }, 'rating must not be greater than 5'],
+      ['empty text', { text: '' }, 'text should not be empty'],
+      ['an author', { author: missingId }, 'property author should not exist'],
+      ['a store', { store: missingId }, 'property store should not exist'],
+    ])(
+      'rejects an edit with %s and keeps the review',
+      async (_, body, message) => {
+        const res = await edit(reviewer.token, body).expect(400);
+
+        expect(res.body.message).toContain(message);
+        await expectUnchanged();
+      },
+    );
+
+    it.fails('lets the author delete the review', async () => {
+      await remove(reviewer.token).expect(200);
+
+      expect(await storedReviews()).toEqual([]);
+    });
+
+    it.fails(
+      "forbids anyone else, including the store's author, to edit or delete it",
+      async () => {
+        const other = await newUser(testApp, 'Other');
+
+        for (const token of [owner.token, other.token]) {
+          await edit(token, { rating: 1 }).expect(403);
+          await remove(token).expect(403);
+        }
+
+        await expectUnchanged();
+      },
+    );
+
+    it.fails('requires login to edit or delete', async () => {
+      await edit(null, { rating: 1 }).expect(401);
+      await remove(null).expect(401);
+
+      await expectUnchanged();
+    });
+
+    it.fails(
+      'returns 404 for the review under another store, or an unknown review',
+      async () => {
+        const otherStore = await createStore(testApp, owner.token, {
+          name: 'Other Store',
+        });
+
+        await edit(reviewer.token, { rating: 1 }, otherStore.id).expect(404);
+        await remove(reviewer.token, otherStore.id).expect(404);
+        await testApp
+          .http()
+          .patch(`/stores/${storeId}/reviews/${missingId}`)
+          .set(auth(reviewer.token))
+          .send({ rating: 1 })
+          .expect(404);
+        await expectUnchanged();
+        // The same requests succeed under the right store.
+        await edit(reviewer.token, { rating: 1 }).expect(200);
+      },
+    );
+
+    it.fails(
+      'updates the /stores/top average after an edit and a delete',
+      async () => {
+        const average = async () => {
+          const { body } = await testApp.http().get('/stores/top').expect(200);
+          return body.map((store) => store.averageRating);
+        };
+        await postReview(testApp, reviewer.token, storeId, {
+          rating: 2,
+        }).expect(201);
+        await postReview(testApp, reviewer.token, storeId, {
+          rating: 3,
+        }).expect(201);
+        expect(await average()).toEqual([3]);
+
+        await edit(reviewer.token, { rating: 1 }).expect(200);
+        expect(await average()).toEqual([2]);
+
+        await remove(reviewer.token).expect(200);
+        expect(await average()).toEqual([2.5]);
+      },
+    );
   });
 });
