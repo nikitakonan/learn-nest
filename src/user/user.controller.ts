@@ -5,6 +5,7 @@ import {
   ApiBadRequest,
   ApiConflict,
   ApiServerError,
+  ApiTooManyRequests,
 } from '../common/decorators/api-errors.decorator';
 import { toAccountDto, UserService } from './user.service';
 import { AccountDto } from './dto/account.dto';
@@ -16,6 +17,7 @@ import { StoreDto } from '../store/dto/store.dto';
 
 @ApiTags('user')
 @ApiServerError()
+@ApiTooManyRequests()
 @Controller('user')
 export class UserController {
   constructor(private readonly userService: UserService) {}

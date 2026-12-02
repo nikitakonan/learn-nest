@@ -4,7 +4,8 @@ Follow-ups found while porting `learn-node`. All features from the original are 
 
 ## Security
 
-- [ ] **1. Rate-limit auth endpoints**
+- [x] **1. Rate-limit auth endpoints**
+  Done: `@nestjs/throttler` is a global guard that counts per client IP and per route, with the limits in `src/common/rate-limits.ts`. Login allows 5 attempts a minute and then blocks for 15 minutes, `forgot` allows 3 per 15 minutes, and `register` and `reset` have their own limits. `test/rate-limits.e2e-spec.ts` checks them. Not done: a per-email limit on `forgot`, so many IPs can still flood one inbox.
   `POST /auth/forgot` can be called repeatedly to flood a user's inbox with reset emails, and `POST /auth/login` allows unlimited password guesses. Add `@nestjs/throttler` with tight limits on these routes, for example a few requests per minute per IP, and per email for `forgot`.
 
 - [ ] **2. Revoke existing logins after a password reset**

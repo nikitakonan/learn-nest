@@ -38,6 +38,7 @@ import {
   ApiNotFound,
   ApiPayloadTooLarge,
   ApiServerError,
+  ApiTooManyRequests,
 } from '../common/decorators/api-errors.decorator';
 import {
   PHOTO_MAX_BYTES,
@@ -70,6 +71,7 @@ const photoPipe = (fileIsRequired: boolean) =>
 
 @ApiTags('stores')
 @ApiServerError()
+@ApiTooManyRequests()
 @Controller('stores')
 export class StoreController {
   constructor(

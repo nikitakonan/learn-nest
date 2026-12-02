@@ -4,6 +4,7 @@ import {
   ApiServiceUnavailableResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { SkipThrottle } from '@nestjs/throttler';
 import { ErrorResponseDto } from './common/dto/error-response.dto';
 import { PrismaService } from './prisma/prisma.service';
 
@@ -11,6 +12,8 @@ import { PrismaService } from './prisma/prisma.service';
 export const HEALTH_DB_TIMEOUT_MS = 3000;
 
 @ApiTags('app')
+// Polled by Docker and uptime monitors, which mustn't be locked out.
+@SkipThrottle()
 @Controller()
 export class AppController {
   constructor(private readonly prisma: PrismaService) {}

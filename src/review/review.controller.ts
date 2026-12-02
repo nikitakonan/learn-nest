@@ -17,6 +17,7 @@ import {
   ApiForbidden,
   ApiNotFound,
   ApiServerError,
+  ApiTooManyRequests,
 } from '../common/decorators/api-errors.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import type { User } from '../generated/prisma/client';
@@ -26,6 +27,7 @@ import { ReviewService } from './review.service';
 
 @ApiTags('reviews')
 @ApiServerError()
+@ApiTooManyRequests()
 @Controller('stores/:storeId/reviews')
 export class ReviewController {
   constructor(private readonly reviewService: ReviewService) {}

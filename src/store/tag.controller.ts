@@ -1,11 +1,15 @@
 import { Controller, Get, Param } from '@nestjs/common';
 import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
-import { ApiServerError } from '../common/decorators/api-errors.decorator';
+import {
+  ApiServerError,
+  ApiTooManyRequests,
+} from '../common/decorators/api-errors.decorator';
 import { TagsPageDto } from './dto/tags-page.dto';
 import { StoreService } from './store.service';
 
 @ApiTags('tags')
 @ApiServerError()
+@ApiTooManyRequests()
 @Controller('tags')
 export class TagController {
   constructor(private readonly storeService: StoreService) {}

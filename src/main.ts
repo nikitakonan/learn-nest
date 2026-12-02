@@ -3,9 +3,12 @@ import { AppModule } from './app.module';
 import { configureApp } from './configure-app';
 import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 
 async function bootstrap() {
-  const app = configureApp(await NestFactory.create(AppModule));
+  const app = configureApp(
+    await NestFactory.create<NestExpressApplication>(AppModule),
+  );
 
   const swaggerConfig = new DocumentBuilder()
     .setTitle('Learn Nest API')

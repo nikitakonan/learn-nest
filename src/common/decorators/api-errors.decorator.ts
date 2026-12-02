@@ -7,6 +7,7 @@ import {
   ApiInternalServerErrorResponse,
   ApiNotFoundResponse,
   ApiPayloadTooLargeResponse,
+  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { ErrorResponseDto } from '../dto/error-response.dto';
@@ -25,6 +26,11 @@ export const ApiForbidden = (description = 'Not allowed') =>
 
 export const ApiPayloadTooLarge = (description = 'Upload is too large') =>
   ApiPayloadTooLargeResponse({ description, type: ErrorResponseDto });
+
+/** Documents the 429 returned once a client goes over a route's rate limit. */
+export const ApiTooManyRequests = (
+  description = 'Too many requests from this client; the Retry-After header says how many seconds to wait',
+) => ApiTooManyRequestsResponse({ description, type: ErrorResponseDto });
 
 export const ApiServerError = () =>
   ApiInternalServerErrorResponse({

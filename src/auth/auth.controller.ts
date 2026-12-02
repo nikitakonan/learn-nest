@@ -15,10 +15,13 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import { RATE_LIMITS } from '../common/rate-limits';
 import {
   ApiBadRequest,
   ApiConflict,
   ApiServerError,
+  ApiTooManyRequests,
 } from '../common/decorators/api-errors.decorator';
 import { ErrorResponseDto } from '../common/dto/error-response.dto';
 import { AuthService } from './auth.service';
@@ -33,10 +36,12 @@ import { LoginResponseDto } from './dto/login-response.dto';
 
 @ApiTags('auth')
 @ApiServerError()
+@ApiTooManyRequests()
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
+  @Throttle({ default: RATE_LIMITS.login })
   @UseGuards(LocalAuthGuard)
   @ApiBody({ type: LoginDto })
   @ApiUnauthorizedResponse({
@@ -50,6 +55,7 @@ export class AuthController {
     return this.authService.login(req.user as RequestUser);
   }
 
+  @Throttle({ default: RATE_LIMITS.forgot })
   @Post('forgot')
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({
@@ -65,6 +71,7 @@ export class AuthController {
     };
   }
 
+  @Throttle({ default: RATE_LIMITS.reset })
   @Get('reset/:token')
   @ApiOkResponse({ description: 'The reset token is valid' })
   @ApiBadRequest('Password reset link is invalid or has expired')
@@ -73,6 +80,7 @@ export class AuthController {
     return { message: 'Password reset link is valid' };
   }
 
+  @Throttle({ default: RATE_LIMITS.reset })
   @Post('reset/:token')
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({
@@ -89,6 +97,7 @@ export class AuthController {
     return this.authService.resetPassword(token, password);
   }
 
+  @Throttle({ default: RATE_LIMITS.register })
   @Post('register')
   @ApiBadRequest('Validation failed, or the passwords do not match')
   @ApiConflict('That email is already registered')

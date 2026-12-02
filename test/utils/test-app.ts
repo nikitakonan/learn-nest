@@ -1,5 +1,7 @@
 import { INestApplication } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import type { AddressInfo } from 'node:net';
 import request from 'supertest';
 import { AppModule } from '../../src/app.module';
@@ -20,19 +22,36 @@ export interface TestApp {
   close: () => Promise<void>;
 }
 
+export interface TestAppOptions {
+  /**
+   * Enforce the rate limits. Off by default, because every request in a test
+   * comes from 127.0.0.1 and suites log in more often than the limits allow.
+   */
+  rateLimits?: boolean;
+}
+
 /** Boots the real AppModule against the e2e database, with mail captured. */
-export async function createTestApp(): Promise<TestApp> {
+export async function createTestApp({
+  rateLimits = false,
+}: TestAppOptions = {}): Promise<TestApp> {
   const mails: MailMessage[] = [];
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+  let builder = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(MailService)
     .useValue({
       send: async (message: MailMessage) => {
         mails.push(message);
       },
-    })
-    .compile();
+    });
+  if (!rateLimits) {
+    builder = builder
+      .overrideProvider(ThrottlerGuard)
+      .useValue({ canActivate: () => true });
+  }
+  const moduleRef = await builder.compile();
 
-  const app = configureApp(moduleRef.createNestApplication());
+  const app = configureApp(
+    moduleRef.createNestApplication<NestExpressApplication>(),
+  );
   // Listen once, on 127.0.0.1 itself. Given the server instead, supertest
   // would listen on a random port of every interface for each request and then
   // connect to 127.0.0.1, where another local process may hold that port

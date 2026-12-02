@@ -149,6 +149,10 @@ For routes marked JWT, send an `Authorization: Bearer <access_token>` header.
 
 Request bodies are validated: unknown fields are rejected, and invalid input returns `400 Bad Request`.
 
+Requests are rate-limited per client IP and per route: 100 a minute by default, and less on the auth routes (5 login attempts a minute, then a 15-minute block; 5 registrations an hour; 3 reset emails per 15 minutes; 10 reset-link checks or resets per 15 minutes). Going over returns `429 Too Many Requests` with a `Retry-After` header in seconds. `GET /health` isn't limited. The limits are in `src/common/rate-limits.ts`. The counters are kept in memory, so they reset when the app restarts.
+
+The app expects to run behind one reverse proxy (`trust proxy` is set to 1), which must set `X-Forwarded-For`; that header gives the client IP the limits use. Run without a proxy, the app would let clients choose their IP by sending the header themselves.
+
 ## Development
 
 ```bash
