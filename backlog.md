@@ -15,6 +15,10 @@ Follow-ups found while porting `learn-node`. All features from the original are 
   `GET /stores`, `/stores/:id`, `/tags` and the other public routes return each store's `author.email` (and each review author's). Only `password` and the reset fields are excluded today. Add `@Exclude()` to `User.email` and check that `GET /user/account` and the login response still return it. They build their responses from DTOs, so they should.
   The tests exist: `responses.e2e-spec.ts` has "hides the authors' emails" for every route that returns an author, marked `it.fails`, and checks that the account and login still return the user's own email. 
 
+- [ ] **19. Make a password reset link single-use when it's sent twice at once**
+  `AuthService.resetPassword()` checks the token (`checkResetToken()`) and then sets the password (`UserService.setPassword()`) in a separate query, with a bcrypt hash in between. Two requests with the same link sent at the same moment both pass the check, both return 200 with a login, and the password of whichever finishes last wins. Replace the check and the update with one conditional statement: hash the new password first, then `UPDATE "user" SET password = :hash, "resetPasswordToken" = NULL, "resetPasswordExpires" = NULL WHERE "resetPasswordToken" = :tokenHash AND "resetPasswordExpires" > now() RETURNING id, name, email`, and return 400 when no row comes back. When item 2 is done, set `passwordChangedAt` in the same statement. A transaction alone wouldn't fix it: under READ COMMITTED both requests still read the token before either clears it.
+  The test exists and is marked `it.fails` in `auth.e2e-spec.ts` ("accepts a link only once when it is used twice at the same moment"). The bcrypt hash between the check and the update makes the race happen every time.
+
 ## Data consistency
 
 - [ ] **4. Lowercase emails**
@@ -22,6 +26,10 @@ Follow-ups found while porting `learn-node`. All features from the original are 
 
 - [ ] **5. Make hearting safe against double requests**
   If two `POST /stores/:id/heart` requests for the same store arrive at the same moment, both can see "not hearted" and try to add it. The second then fails with a 500 on the `user_hearts_store` primary key. In `UserService.toggleHeart()`, insert with `ON CONFLICT DO NOTHING`, or catch the unique violation (`isUniqueViolation`) and treat the store as hearted.
+
+- [ ] **20. Return 404 when a store is deleted during a review or heart**
+  `POST /stores/:id/reviews` and `POST /stores/:id/heart` check that the store exists (`StoreService.ensureExists()`) and then insert. If the store is deleted in between, the insert breaks the foreign key and the request fails with a 500. The data stays consistent; only the status is wrong. Add an `isForeignKeyViolation()` helper next to `isUniqueViolation()` (Postgres code `23503`), and turn the violation into a `NotFoundException` in `ReviewService.create()` and `UserService.toggleHeart()`. Item 5 changes `toggleHeart()` too, so doing them together is easiest. A transaction wouldn't help: under READ COMMITTED the delete can still commit between the check and the insert.
+  The tests exist and are marked `it.fails` in `reviews.e2e-spec.ts` ("returns 404 when the store is deleted while the review is saved") and `user.e2e-spec.ts` ("returns 404 when the store is deleted while it is hearted"). They delete the store from inside a spy on `ensureExists()`, so the race happens every time.
 
 - [x] **9. Generate store slugs that can't collide**
   Done: `generateSlug()` takes the highest number + 1, and `saveWithUniqueSlug()` retries up to 3 times on a unique violation.

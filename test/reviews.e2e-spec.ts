@@ -6,6 +6,9 @@ import {
   seedTags,
 } from './utils/fixtures';
 import { createTestApp, TestApp } from './utils/test-app';
+import { Review } from '../src/review/entities/review.entity';
+import { Store } from '../src/store/entities/store.entity';
+import { StoreService } from '../src/store/store.service';
 
 const missingId = '00000000-0000-4000-8000-000000000000';
 
@@ -119,6 +122,28 @@ describe('Reviews (e2e)', () => {
   it('returns 404 for an unknown store', async () => {
     await postReview(testApp, reviewer.token, missingId).expect(404);
   });
+
+  // Backlog #20: the store is deleted between ensureExists() and the insert,
+  // which then breaks the foreign key and fails with 500.
+  it.fails(
+    'returns 404 when the store is deleted while the review is saved',
+    async () => {
+      const storeService = testApp.app.get(StoreService);
+      const ensureExists = storeService.ensureExists.bind(storeService);
+      const spy = vi
+        .spyOn(storeService, 'ensureExists')
+        .mockImplementation(async (id: string) => {
+          await ensureExists(id);
+          await testApp.dataSource.getRepository(Store).delete(id);
+        });
+      try {
+        await postReview(testApp, reviewer.token, storeId).expect(404);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(await testApp.dataSource.getRepository(Review).count()).toBe(0);
+    },
+  );
 
   it('returns 400 for a store id that is not a UUID', async () => {
     await postReview(testApp, reviewer.token, 'abc').expect(400);

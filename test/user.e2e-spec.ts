@@ -1,3 +1,5 @@
+import { Store } from '../src/store/entities/store.entity';
+import { StoreService } from '../src/store/store.service';
 import { auth, createStore, newUser, seedTags } from './utils/fixtures';
 import {
   createTestApp,
@@ -91,6 +93,28 @@ describe('User (e2e)', () => {
       await toggle('abc').expect(400);
       await hearted().expect([]);
     });
+
+    // Backlog #20: the store is deleted between ensureExists() and the insert,
+    // which then breaks the foreign key and fails with 500.
+    it.fails(
+      'returns 404 when the store is deleted while it is hearted',
+      async () => {
+        const storeService = testApp.app.get(StoreService);
+        const ensureExists = storeService.ensureExists.bind(storeService);
+        const spy = vi
+          .spyOn(storeService, 'ensureExists')
+          .mockImplementation(async (id: string) => {
+            await ensureExists(id);
+            await testApp.dataSource.getRepository(Store).delete(id);
+          });
+        try {
+          await toggle(first).expect(404);
+        } finally {
+          spy.mockRestore();
+        }
+        await hearted().expect([]);
+      },
+    );
 
     it('requires login', async () => {
       await testApp.http().post(`/stores/${first}/heart`).expect(401);

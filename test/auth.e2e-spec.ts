@@ -294,6 +294,28 @@ describe('Auth (e2e)', () => {
       await testApp.http().get(`/auth/reset/${token}`).expect(400);
     });
 
+    // Backlog #19: the token is checked and the password set in separate
+    // queries, with a bcrypt hash in between, so both requests pass the check.
+    it.fails(
+      'accepts a link only once when it is used twice at the same moment',
+      async () => {
+        await registerAndLogin(testApp);
+        const token = await requestResetToken();
+        const reset = (password: string) =>
+          testApp
+            .http()
+            .post(`/auth/reset/${token}`)
+            .send({ password, passwordConfirm: password });
+
+        const responses = await Promise.all([
+          reset('first-pass1'),
+          reset('second-pass2'),
+        ]);
+
+        expect(responses.map((res) => res.status).sort()).toEqual([200, 400]);
+      },
+    );
+
     it('rejects an expired link', async () => {
       await registerAndLogin(testApp);
       const token = await requestResetToken();
