@@ -118,7 +118,6 @@ describe('Limits (e2e)', () => {
       Array.from({ length: count }, (_, i) => `Tag ${i + 1}`);
 
     beforeEach(async () => {
-      // The tags exist, so these tests don't depend on backlog #13.
       await seedTags(testApp, [
         ...tagNames(11),
         chars(30, 't'),

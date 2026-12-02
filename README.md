@@ -23,15 +23,26 @@ A REST API for a store directory with user reviews, built with [NestJS](https://
 | --------- | -------- |
 | `postgis` | Store coordinates (`geography(Point, 4326)` column with a spatial index) and the `GET /stores/near` distance search |
 | `uuid-ossp` | `uuid_generate_v4()`, the default for every UUID primary key |
+| `citext` | Tag names, which match and are unique regardless of case |
 
-`uuid-ossp` ships with PostgreSQL. PostGIS is a separate package: install it on the database server (for example `brew install postgis`, the `postgresql-16-postgis-3` apt package, or the [`postgis/postgis`](https://hub.docker.com/r/postgis/postgis) Docker image instead of `postgres`).
+`uuid-ossp` and `citext` ship with PostgreSQL. PostGIS is a separate package: install it on the database server (for example `brew install postgis`, the `postgresql-16-postgis-3` apt package, or the [`postgis/postgis`](https://hub.docker.com/r/postgis/postgis) Docker image instead of `postgres`).
 
-On startup TypeORM runs `CREATE EXTENSION IF NOT EXISTS` for both. That only works if the extension is installed on the server and the database user may create extensions. Otherwise TypeORM logs a warning and queries on store coordinates fail, so create them once as a superuser:
+On startup TypeORM runs `CREATE EXTENSION IF NOT EXISTS` for each. That only works if the extension is installed on the server and the database user may create extensions. Otherwise TypeORM logs a warning and queries on store coordinates fail, so create them once as a superuser:
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS postgis;
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+CREATE EXTENSION IF NOT EXISTS citext;
 ```
+
+A database created before tag names became `citext` needs a one-time change, because `synchronize` can't convert a column that has rows. Without it the app fails to start with `column "name" of relation "tag" contains null values`, and no data is changed. If two tags differ only in case, merge them first, because the unique constraint added afterwards would fail:
+
+```sql
+CREATE EXTENSION IF NOT EXISTS citext;
+ALTER TABLE tag ALTER COLUMN name TYPE citext;
+```
+
+Where `synchronize` is off, also add the constraint: `ALTER TABLE tag ADD CONSTRAINT tag_name_unique UNIQUE (name);`.
 
 For example, with Docker:
 

@@ -44,14 +44,36 @@ export class StoreService {
     store.photo = photo;
     store.author = user;
 
-    store.tags = await this.findTags(createStoreDto.tags);
+    store.tags = await this.findOrCreateTags(createStoreDto.tags);
     store.slug = await this.generateSlug(createStoreDto.name);
 
     return this.saveWithUniqueSlug(store);
   }
 
-  private findTags(names: string[]): Promise<Tag[]> {
-    return this.tagRepository.findBy({ name: In(names) });
+  /**
+   * The tags with these names, creating the ones that don't exist. Names match
+   * case-insensitively; a new tag is spelt as it was first sent.
+   */
+  private async findOrCreateTags(names: string[]): Promise<Tag[]> {
+    const byKey = new Map<string, string>();
+    for (const name of names) {
+      const key = name.toLowerCase();
+      if (!byKey.has(key)) {
+        byKey.set(key, name);
+      }
+    }
+    const unique = [...byKey.values()];
+
+    // ON CONFLICT DO NOTHING: a tag that exists in any case, or that another
+    // request creates at the same moment, is left as it is and read back below.
+    await this.tagRepository
+      .createQueryBuilder()
+      .insert()
+      .into(Tag)
+      .values(unique.map((name) => ({ name })))
+      .orIgnore()
+      .execute();
+    return this.tagRepository.findBy({ name: In(unique) });
   }
 
   /**
@@ -296,7 +318,7 @@ export class StoreService {
       store.location = { ...store.location, coordinates: [lng, lat] };
     }
     if (tags !== undefined) {
-      store.tags = await this.findTags(tags);
+      store.tags = await this.findOrCreateTags(tags);
     }
     // Upload only after the ownership check so rejected requests leave no files behind.
     const oldPhoto = store.photo;

@@ -17,7 +17,7 @@ export const places = {
 /** A 1200×600 PNG. */
 export const photoPng = readFileSync(join(__dirname, '../fixtures/photo.png'));
 
-/** Inserts tags; stores can only use tags that exist. */
+/** Inserts tags directly, so they exist before any store uses them. */
 export async function seedTags(testApp: TestApp, names: string[]) {
   await testApp.dataSource
     .getRepository(Tag)

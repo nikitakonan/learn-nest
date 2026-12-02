@@ -37,7 +37,7 @@ E2E tests use supertest against the real `AppModule` and a throwaway PostGIS dat
 - [test/setup/global-setup.ts](test/setup/global-setup.ts) starts one `postgis/postgis` container per run with Testcontainers. The image is amd64-only and runs under emulation on Apple Silicon; set `E2E_POSTGIS_IMAGE` to use another one.
 - [test/setup/env.ts](test/setup/env.ts) points `DATABASE_*` at the container before `ConfigModule` loads, so `.env.development.local` can't send the tests to the dev database. It also sets `NODE_ENV=development` so `synchronize` creates the schema.
 - `createTestApp()` in [test/utils/test-app.ts](test/utils/test-app.ts) boots the app with `configureApp()` (the same pipes as `main.ts`) and replaces `MailService` with one that captures emails in `mails`. Call `reset()` in `beforeEach` to truncate all tables. Test files run one at a time because they share the database.
-- [test/utils/fixtures.ts](test/utils/fixtures.ts) has helpers for users, stores (multipart with [test/fixtures/photo.png](test/fixtures/photo.png)), reviews and map points. Stores only link tags that already exist, so call `seedTags()` first.
+- [test/utils/fixtures.ts](test/utils/fixtures.ts) has helpers for users, stores (multipart with [test/fixtures/photo.png](test/fixtures/photo.png)), reviews and map points. `seedTags()` inserts tags directly; stores also create the tags they're sent.
 - [test/access.e2e-spec.ts](test/access.e2e-spec.ts) has the permission table: the expected status of every protected route for an anonymous user, another user and the store's author. When you add or change a protected route, add it to `permissions` and to `send()` there. Routes planned but not built yet sit in `pendingPermissions`, marked `it.fails`.
 - [test/limits.e2e-spec.ts](test/limits.e2e-spec.ts) checks the length and upload limits: a value at each limit is accepted and one just over it is rejected. Add new string fields there.
 - [test/responses.e2e-spec.ts](test/responses.e2e-spec.ts) checks the error body shape and that no response contains a user's password or reset fields. Add new routes that return users or stores to its lists.
@@ -58,7 +58,7 @@ Config is loaded through `ConfigModule` (global) from `.env.development.local`, 
 
 TypeORM `synchronize` is enabled only when `NODE_ENV=development`. There are no migrations, and the schema comes from the entities.
 
-The database needs the `postgis` and `uuid-ossp` extensions. TypeORM tries `CREATE EXTENSION IF NOT EXISTS` on startup, but that fails without superuser rights or if PostGIS isn't installed on the server. See the README for setup. Spatial queries fail without PostGIS, so don't replace them with plain-Postgres workarounds; ask instead.
+The database needs the `postgis`, `uuid-ossp` and `citext` extensions (`citext` makes tag names case-insensitive). TypeORM tries `CREATE EXTENSION IF NOT EXISTS` on startup, but that fails without superuser rights or if PostGIS isn't installed on the server. See the README for setup. Spatial queries fail without PostGIS, so don't replace them with plain-Postgres workarounds; ask instead.
 
 ## Architecture
 
@@ -73,6 +73,7 @@ The database needs the `postgis` and `uuid-ossp` extensions. TypeORM tries `CREA
   - Error responses are documented with the shared decorators in [src/common/decorators/api-errors.decorator.ts](src/common/decorators/api-errors.decorator.ts): `ApiAuth`, `ApiBadRequest`, `ApiNotFound` and `ApiServerError`, which all use `ErrorResponseDto`. Follow this pattern for new routes. Pair `@UseGuards(JwtAuthGuard)` with `@ApiAuth()`.
 - **Stores:**
   - `POST /stores` takes `multipart/form-data`. `tags` arrives as a comma-separated string and is split by a `@Transform` in `CreateStoreDto`.
+  - Tags that don't exist are created (`StoreService.findOrCreateTags()`). `Tag.name` is `citext` with a unique constraint, so names match and are unique regardless of case.
   - The `photo` file is resized with jimp by `PhotoService` and saved under `UPLOADS_FOLDER`.
   - `public/` is served statically by `ServeStaticModule`.
   - `Location` is an embedded column (`@Column(() => Location, { prefix: false })`), not a separate table.

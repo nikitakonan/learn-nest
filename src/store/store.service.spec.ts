@@ -77,7 +77,11 @@ const createDto: CreateStoreDto = {
 describe('StoreService', () => {
   let service: StoreService;
   let storeRepo: Record<string, ReturnType<typeof vi.fn>>;
-  let tagRepo: { findBy: ReturnType<typeof vi.fn> };
+  let tagRepo: {
+    findBy: ReturnType<typeof vi.fn>;
+    createQueryBuilder: ReturnType<typeof vi.fn>;
+  };
+  let tagInsert: Record<string, ReturnType<typeof vi.fn>>;
   let photoService: {
     resizeAndUpload: ReturnType<typeof vi.fn>;
     delete: ReturnType<typeof vi.fn>;
@@ -94,7 +98,14 @@ describe('StoreService', () => {
       existsBy: vi.fn(),
       createQueryBuilder: vi.fn(() => chain()),
     };
-    tagRepo = { findBy: vi.fn().mockResolvedValue([]) };
+    tagInsert = { execute: vi.fn().mockResolvedValue({}) };
+    for (const method of ['insert', 'into', 'values', 'orIgnore']) {
+      tagInsert[method] = vi.fn(() => tagInsert);
+    }
+    tagRepo = {
+      findBy: vi.fn().mockResolvedValue([]),
+      createQueryBuilder: vi.fn(() => tagInsert),
+    };
     photoService = {
       resizeAndUpload: vi.fn().mockResolvedValue(undefined),
       delete: vi.fn().mockResolvedValue(undefined),
@@ -131,12 +142,34 @@ describe('StoreService', () => {
       expect(storeRepo.save).toHaveBeenCalledWith(store);
     });
 
-    it('only links tags that already exist', async () => {
+    it('creates missing tags, ignoring conflicts, then reads them all back', async () => {
       await service.create(createDto, author);
 
+      expect(tagInsert.values).toHaveBeenCalledWith([{ name: 'Wifi' }]);
+      expect(tagInsert.orIgnore).toHaveBeenCalled();
+      expect(tagInsert.execute).toHaveBeenCalled();
       const where = tagRepo.findBy.mock.calls[0][0];
       expect(where.name.type).toBe('in');
       expect(where.name.value).toEqual(['Wifi']);
+      expect(tagInsert.execute.mock.invocationCallOrder[0]).toBeLessThan(
+        tagRepo.findBy.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('sends each tag once, spelt as it first appears', async () => {
+      await service.create(
+        { ...createDto, tags: ['Board Games', 'wifi', 'board games', 'WIFI'] },
+        author,
+      );
+
+      expect(tagInsert.values).toHaveBeenCalledWith([
+        { name: 'Board Games' },
+        { name: 'wifi' },
+      ]);
+      expect(tagRepo.findBy.mock.calls[0][0].name.value).toEqual([
+        'Board Games',
+        'wifi',
+      ]);
     });
 
     it('numbers the slug when stores with that slug already exist', async () => {

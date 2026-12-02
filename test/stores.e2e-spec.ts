@@ -88,9 +88,7 @@ describe('Stores (e2e)', () => {
           .where('lower(tag.name) = lower(:name)', { name })
           .getMany();
 
-      // Known gap, backlog #13: unknown tags are dropped today, and names match
-      // case-sensitively. Remove `.fails` with the fix.
-      it.fails('creates tags that do not exist yet', async () => {
+      it('creates tags that do not exist yet', async () => {
         const { body } = await postStore(testApp, author.token, {
           tags: 'Wifi,Made Up',
         }).expect(201);
@@ -100,48 +98,39 @@ describe('Stores (e2e)', () => {
         expect(tags.body.tags).toContainEqual({ name: 'Made Up', count: 1 });
       });
 
-      it.fails(
-        'reuses an existing tag whatever its case, keeping its spelling',
-        async () => {
-          const { body } = await postStore(testApp, author.token, {
-            tags: 'wifi,OPEN LATE',
-          }).expect(201);
+      it('reuses an existing tag whatever its case, keeping its spelling', async () => {
+        const { body } = await postStore(testApp, author.token, {
+          tags: 'wifi,OPEN LATE',
+        }).expect(201);
 
-          expect(tagNames(body)).toEqual(['Open Late', 'Wifi']);
-          expect(await tagsNamed('wifi')).toHaveLength(1);
-        },
-      );
+        expect(tagNames(body)).toEqual(['Open Late', 'Wifi']);
+        expect(await tagsNamed('wifi')).toHaveLength(1);
+      });
 
-      it.fails(
-        'links a tag repeated in one request once, spelt as first sent',
-        async () => {
-          const { body } = await postStore(testApp, author.token, {
-            tags: 'Board Games, board games, BOARD GAMES',
-          }).expect(201);
+      it('links a tag repeated in one request once, spelt as first sent', async () => {
+        const { body } = await postStore(testApp, author.token, {
+          tags: 'Board Games, board games, BOARD GAMES',
+        }).expect(201);
 
-          expect(tagNames(body)).toEqual(['Board Games']);
-          expect(await tagsNamed('board games')).toHaveLength(1);
-        },
-      );
+        expect(tagNames(body)).toEqual(['Board Games']);
+        expect(await tagsNamed('board games')).toHaveLength(1);
+      });
 
-      it.fails(
-        'creates a new tag once when two stores add it at the same time',
-        async () => {
-          const responses = await Promise.all(
-            ['First', 'Second'].map((name) =>
-              postStore(testApp, author.token, { name, tags: 'Brand New' }),
-            ),
-          );
+      it('creates a new tag once when two stores add it at the same time', async () => {
+        const responses = await Promise.all(
+          ['First', 'Second'].map((name) =>
+            postStore(testApp, author.token, { name, tags: 'Brand New' }),
+          ),
+        );
 
-          for (const res of responses) {
-            expect(res.status).toBe(201);
-            expect(tagNames(res.body)).toEqual(['Brand New']);
-          }
-          expect(await tagsNamed('brand new')).toHaveLength(1);
-        },
-      );
+        for (const res of responses) {
+          expect(res.status).toBe(201);
+          expect(tagNames(res.body)).toEqual(['Brand New']);
+        }
+        expect(await tagsNamed('brand new')).toHaveLength(1);
+      });
 
-      it.fails('creates missing tags on PATCH /stores/:id too', async () => {
+      it('creates missing tags on PATCH /stores/:id too', async () => {
         const store = await createStore(testApp, author.token);
 
         const { body } = await testApp
@@ -861,9 +850,7 @@ describe('Stores (e2e)', () => {
       expect(a.tags.map((tag) => tag.name).sort()).toEqual(['Vegan', 'Wifi']);
     });
 
-    // Known gap, backlog #13: the tag filter is case-sensitive. Remove `.fails`
-    // with the fix.
-    it.fails('matches the tag whatever its case', async () => {
+    it('matches the tag whatever its case', async () => {
       const { body } = await testApp.http().get('/tags/wifi').expect(200);
 
       expect(body.stores.map((store) => store.name)).toEqual(['B', 'A']);
