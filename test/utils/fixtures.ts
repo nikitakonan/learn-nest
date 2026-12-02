@@ -50,6 +50,13 @@ export interface StoreFields {
   tags?: string;
 }
 
+export interface PhotoUpload {
+  buffer: Buffer;
+  filename: string;
+  /** The declared MIME type; by default supertest derives it from `filename`. */
+  contentType?: string;
+}
+
 /**
  * Sends POST /stores as multipart form-data, with a photo unless `photo` is
  * null. A null token sends the request without logging in.
@@ -58,7 +65,7 @@ export function postStore(
   testApp: TestApp,
   token: string,
   fields: StoreFields = {},
-  photo: { buffer: Buffer; filename: string } | null = undefined,
+  photo: PhotoUpload | null = undefined,
 ) {
   const values = {
     name: 'Coffee Corner',
@@ -73,11 +80,11 @@ export function postStore(
     req.field(key, String(value));
   }
   if (photo !== null) {
-    const { buffer, filename } = photo ?? {
+    const { buffer, filename, contentType } = photo ?? {
       buffer: photoPng,
       filename: 'photo.png',
     };
-    req.attach('photo', buffer, filename);
+    req.attach('photo', buffer, { filename, contentType });
   }
   return req;
 }

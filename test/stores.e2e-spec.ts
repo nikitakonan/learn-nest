@@ -1,10 +1,12 @@
 import jimp from 'jimp';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { Review } from '../src/review/entities/review.entity';
 import {
   auth,
   createStore,
   newUser,
+  photoPng,
   places,
   postReview,
   postStore,
@@ -13,6 +15,12 @@ import {
 import { createTestApp, TestApp } from './utils/test-app';
 
 const missingId = '00000000-0000-4000-8000-000000000000';
+
+/** A valid 1×1 WebP image: an image type that jimp can't read. */
+const webp = Buffer.from(
+  'UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==',
+  'base64',
+);
 
 describe('Stores (e2e)', () => {
   let testApp: TestApp;
@@ -91,18 +99,85 @@ describe('Stores (e2e)', () => {
         .expect(401);
     });
 
+    /** Checks that a rejected POST /stores saved no store and no photo. */
+    const expectNothingSaved = async (filesBefore: string[]) => {
+      await expect(readdir(uploads())).resolves.toEqual(filesBefore);
+      const { body } = await testApp.http().get('/stores').expect(200);
+      expect(body.paging.count).toBe(0);
+    };
+
     it('requires a photo', async () => {
-      await postStore(testApp, author.token, {}, null).expect(400);
+      const filesBefore = await readdir(uploads());
+
+      const { body } = await postStore(testApp, author.token, {}, null).expect(
+        400,
+      );
+
+      expect(body.message).toBe('File is required');
+      await expectNothingSaved(filesBefore);
     });
 
-    it('rejects a file that is not an image', async () => {
-      await postStore(
-        testApp,
-        author.token,
-        {},
-        { buffer: Buffer.from('hello'), filename: 'notes.txt' },
-      ).expect(400);
+    it.each([
+      ['a text file', { buffer: Buffer.from('hello'), filename: 'notes.txt' }],
+      [
+        'a text file named and sent as a PNG',
+        {
+          buffer: Buffer.from('hello'),
+          filename: 'photo.png',
+          contentType: 'image/png',
+        },
+      ],
+    ])('rejects %s and saves nothing', async (_, photo) => {
+      const filesBefore = await readdir(uploads());
+
+      const { body } = await postStore(testApp, author.token, {}, photo).expect(
+        400,
+      );
+
+      expect(body.message).toMatch(/^Validation failed \(.*image\/\*\)$/);
+      await expectNothingSaved(filesBefore);
     });
+
+    // Known bug, backlog #18: these return 500. Remove `.fails` with the fix.
+    it.fails.each([
+      [
+        // Starts like a PNG, so its type is detected, but can't be decoded.
+        'a truncated PNG',
+        { buffer: photoPng.subarray(0, 64), filename: 'photo.png' },
+      ],
+      [
+        'a WebP image, which jimp cannot read',
+        { buffer: webp, filename: 'photo.webp' },
+      ],
+    ])('rejects %s with 400 and saves nothing', async (_, photo) => {
+      const filesBefore = await readdir(uploads());
+
+      await postStore(testApp, author.token, {}, photo).expect(400);
+
+      await expectNothingSaved(filesBefore);
+    });
+
+    // Known bug, backlog #18: the file is named after the declared type
+    // (.x-anything). Remove `.fails` with the fix.
+    it.fails(
+      'saves a PNG as .png whatever type the client declares',
+      async () => {
+        const { body } = await postStore(
+          testApp,
+          author.token,
+          {},
+          {
+            buffer: photoPng,
+            filename: 'photo',
+            contentType: 'image/x-anything',
+          },
+        ).expect(201);
+
+        expect(body.photo).toMatch(/\.png$/);
+        const photo = await jimp.read(join(uploads(), body.photo));
+        expect(photo.getMIME()).toBe(jimp.MIME_PNG);
+      },
+    );
 
     it.each([
       ['lat out of range', { lat: 91 }],
@@ -293,9 +368,38 @@ describe('Stores (e2e)', () => {
       expect(body.message).toBe('lat and lng must be sent together');
     });
 
-    it('rejects invalid fields', async () => {
-      await patch(author.token).send({ tags: [] }).expect(400);
-      await patch(author.token).send({ slug: 'custom' }).expect(400);
+    it.each([
+      ['no tags', { tags: [] }, 'tags should not be empty'],
+      ['an empty name', { name: '' }, 'name should not be empty'],
+      ['an empty address', { address: '' }, 'address should not be empty'],
+      [
+        'lat out of range',
+        { lat: 91, lng: 0 },
+        'lat must be a latitude string or number',
+      ],
+    ])(
+      'rejects %s and leaves the store unchanged',
+      async (_, fields, message) => {
+        const before = await testApp.http().get(`/stores/${store.id}`);
+
+        const { body } = await patch(author.token).send(fields).expect(400);
+
+        expect(body.message).toContain(message);
+        const after = await testApp.http().get(`/stores/${store.id}`);
+        expect(after.body).toEqual(before.body);
+      },
+    );
+
+    it('rejects a new photo that is not an image and keeps the old one', async () => {
+      const filesBefore = await readdir(uploads());
+
+      await patch(author.token)
+        .attach('photo', Buffer.from('hello'), 'photo.png')
+        .expect(400);
+
+      await expect(readdir(uploads())).resolves.toEqual(filesBefore);
+      const { body } = await testApp.http().get(`/stores/${store.id}`);
+      expect(body.photo).toBe(store.photo);
     });
 
     it('returns 404 for an unknown store and 401 without login', async () => {
@@ -331,6 +435,9 @@ describe('Stores (e2e)', () => {
         .set(auth(otherUser.token))
         .expect(200);
       expect(hearts.body).toEqual([]);
+      await expect(
+        testApp.dataSource.getRepository(Review).count(),
+      ).resolves.toBe(0);
     });
 
     it('forbids other users', async () => {
@@ -515,6 +622,37 @@ describe('Stores (e2e)', () => {
       await createStore(testApp, author.token);
 
       await testApp.http().get('/stores/top').expect(200).expect([]);
+    });
+
+    it('returns at most eight stores, dropping the lowest rated', async () => {
+      // Nine stores whose averages run from 1 to 5 in steps of 0.5.
+      const ratings = [
+        [1, 1],
+        [1, 2],
+        [2, 2],
+        [2, 3],
+        [3, 3],
+        [3, 4],
+        [4, 4],
+        [4, 5],
+        [5, 5],
+      ];
+      for (const [i, pair] of ratings.entries()) {
+        const store = await createStore(testApp, author.token, {
+          name: `Store ${i}`,
+        });
+        for (const rating of pair) {
+          await postReview(testApp, otherUser.token, store.id, {
+            rating,
+          }).expect(201);
+        }
+      }
+
+      const { body } = await testApp.http().get('/stores/top').expect(200);
+
+      expect(body.map((store) => store.averageRating)).toEqual([
+        5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5,
+      ]);
     });
   });
 

@@ -154,11 +154,39 @@ describe('User (e2e)', () => {
     });
 
     it.each([
-      ['an invalid email', { email: 'nope' }],
-      ['an empty name', { name: '' }],
-      ['a password', { password: 'newpass123' }],
-    ])('rejects %s with 400', async (_, body) => {
-      await update(body).expect(400);
+      ['an invalid email', { email: 'nope' }, 'email must be an email'],
+      ['an empty name', { name: '' }, 'name should not be empty'],
+      [
+        'a password',
+        { password: 'newpass123' },
+        'property password should not exist',
+      ],
+      [
+        'a valid name with an invalid email',
+        { name: 'Janet', email: 'nope' },
+        'email must be an email',
+      ],
+    ])('rejects %s and changes nothing', async (_, fields, message) => {
+      const { body } = await update(fields).expect(400);
+
+      expect(body.message).toContain(message);
+      await testApp
+        .http()
+        .get('/user/account')
+        .set(auth(token))
+        .expect(200)
+        .expect((res) =>
+          expect(res.body).toMatchObject({
+            name: defaultUser.name,
+            email: defaultUser.email,
+          }),
+        );
+      // The password is unchanged too.
+      await testApp
+        .http()
+        .post('/auth/login')
+        .send({ email: defaultUser.email, password: defaultUser.password })
+        .expect(200);
     });
 
     it('requires login', async () => {

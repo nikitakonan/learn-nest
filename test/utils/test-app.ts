@@ -1,5 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import type { AddressInfo } from 'node:net';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
@@ -31,12 +32,18 @@ export async function createTestApp(): Promise<TestApp> {
     .compile();
 
   const app = configureApp(moduleRef.createNestApplication());
-  await app.init();
+  // Listen once, on 127.0.0.1 itself. Given the server instead, supertest
+  // would listen on a random port of every interface for each request and then
+  // connect to 127.0.0.1, where another local process may hold that port
+  // (macOS allows both), so the request would reach the wrong server.
+  await app.listen(0, '127.0.0.1');
+  const { port } = app.getHttpServer().address() as AddressInfo;
+  const url = `http://127.0.0.1:${port}`;
   const dataSource = app.get(DataSource);
 
   return {
     app,
-    http: () => request(app.getHttpServer()),
+    http: () => request(url),
     dataSource,
     mails,
     reset: async () => {

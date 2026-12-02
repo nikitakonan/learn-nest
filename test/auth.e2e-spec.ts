@@ -241,6 +241,34 @@ describe('Auth (e2e)', () => {
       expect(testApp.mails).toHaveLength(0);
     });
 
+    it('rejects an invalid email and sends nothing', async () => {
+      const { body } = await testApp
+        .http()
+        .post('/auth/forgot')
+        .send({ email: 'not-an-email' })
+        .expect(400);
+
+      expect(body.message).toContain('email must be an email');
+      expect(testApp.mails).toHaveLength(0);
+    });
+
+    it('rejects a new password that is too short and keeps the link', async () => {
+      await registerAndLogin(testApp);
+      const token = await requestResetToken();
+
+      const { body } = await testApp
+        .http()
+        .post(`/auth/reset/${token}`)
+        .send({ password: 'short', passwordConfirm: 'short' })
+        .expect(400);
+
+      expect(body.message).toContain(
+        'password must be longer than or equal to 8 characters',
+      );
+      await login(defaultUser.email, defaultUser.password).expect(200);
+      await testApp.http().get(`/auth/reset/${token}`).expect(200);
+    });
+
     it('does not store the token itself', async () => {
       await registerAndLogin(testApp);
       const token = await requestResetToken();

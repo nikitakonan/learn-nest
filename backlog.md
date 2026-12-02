@@ -60,6 +60,13 @@ Follow-ups found while porting `learn-node`. All features from the original are 
 - [ ] **15. Delete photos that are no longer used**
   Deleting a store, or replacing its photo through `PATCH /stores/:id`, leaves the old file in `UPLOADS_FOLDER`. Delete the old file once the database change has succeeded. If deleting the file fails, log the error and don't fail the request. Write the e2e tests first: after a store is deleted or its photo replaced, the old file is gone.
 
+- [ ] **18. Reject photos jimp can't read, and name files by their real type**
+  `FileTypeValidator` checks the file's magic bytes and accepts any `image/*` type, so two kinds of upload get past it and fail later:
+  - Images that jimp can't decode return a 500: a truncated PNG (pngjs throws) or a WebP or HEIC image ("Unsupported MIME type"). Accept only the types jimp reads (JPEG and PNG, see item 14), and turn a decoding error in `PhotoService.resizeAndUpload()` into a 400.
+  - `PhotoService` takes the extension from the MIME type the client declared (`file.mimetype`), not the detected one. A PNG sent as `image/x-anything` is saved as `<uuid>.x-anything`, and `ServeStaticModule` then serves it with the wrong content type. Set `overrideMimeType: true` on the validator, or take the extension from the decoded image.
+
+  The e2e tests exist and are marked `it.fails` in `stores.e2e-spec.ts` ("rejects a truncated PNG / a WebP image with 400" and "saves a PNG as .png whatever type the client declares"). Remove `.fails` with the fix.
+
 ## Tests
 
 - [x] **7. Fix the unit tests**
@@ -70,8 +77,8 @@ Follow-ups found while porting `learn-node`. All features from the original are 
   - `test/setup/global-setup.ts` always requests `linux/amd64`, even when `E2E_POSTGIS_IMAGE` names another image. Only force the platform for the default image.
   - `test/setup/env.ts` creates a temporary uploads folder for each test file and never deletes it.
 
-- [ ] **17. Fill the gaps in the e2e tests**
-  These are gaps in the tests, not known bugs:
+- [x] **17. Fill the gaps in the e2e tests**
+  Done, in `access`, `responses` and the existing e2e specs. The `email` check waits for item 3, and the photo cases that return 500 became item 18. These were gaps in the tests, not known bugs:
   - **Permissions:** a table of every protected route against an anonymous user (401), another user (403 where it applies) and the author. `DELETE /stores/:id` has no 401 test today.
   - **Body fields:** `author` and `id` in the body of `POST /stores`, `PATCH /stores/:id` and `POST /stores/:id/reviews` are rejected with 400.
   - **Tokens:** expired tokens, `alg: none` tokens and non-Bearer `Authorization` headers are rejected with 401.
