@@ -72,8 +72,8 @@ MAIL_PASS=
 MAIL_FROM="Learn Nest <noreply@example.com>"
 
 # Base URL of the page that handles password reset links; the token is appended
-# as the last path segment. Defaults to http://localhost:$PORT/auth/reset.
-PASSWORD_RESET_URL=http://localhost:3000/auth/reset
+# as the last path segment. Defaults to http://localhost:$PORT/api/auth/reset.
+PASSWORD_RESET_URL=http://localhost:3000/api/auth/reset
 ```
 
 ### Database schema and migrations
@@ -109,11 +109,13 @@ pnpm start:debug   # watch mode with the debugger attached
 pnpm build && pnpm start:prod
 ```
 
-The API listens on `PORT` (default `3000`). Files in `public/` are served from the root URL.
+The app listens on `PORT` (default `3000`). The API is under `/api`, `GET /health` (database check for load balancers) is at the root, and files in `public/` are served from the root URL.
 
 ## API
 
-Interactive Swagger docs are available at **`http://localhost:3000/docs`**.
+Interactive Swagger docs are available at **`http://localhost:3000/api/docs`**.
+
+Every path below is under `/api`: for example, log in with `POST /api/auth/login`. The paths outside `/api` are left to the web client, which is served from the same domain.
 
 | Method | Path                         | Auth | Description |
 | ------ | ---------------------------- | ---- | ----------- |

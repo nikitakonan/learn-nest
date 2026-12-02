@@ -28,16 +28,16 @@ const permissions: [
   otherUser: number,
   author: number,
 ][] = [
-  ['POST /stores', 401, 201, 201],
-  ['PATCH /stores/:id', 401, 403, 200],
-  ['DELETE /stores/:id', 401, 403, 200],
-  ['POST /stores/:id/heart', 401, 200, 200],
-  ['POST /stores/:id/reviews', 401, 201, 201],
-  ['GET /user/account', 401, 200, 200],
-  ['PATCH /user/account', 401, 200, 200],
-  ['GET /user/hearts', 401, 200, 200],
-  ['PATCH /stores/:id/reviews/:reviewId', 401, 200, 403],
-  ['DELETE /stores/:id/reviews/:reviewId', 401, 200, 403],
+  ['POST /api/stores', 401, 201, 201],
+  ['PATCH /api/stores/:id', 401, 403, 200],
+  ['DELETE /api/stores/:id', 401, 403, 200],
+  ['POST /api/stores/:id/heart', 401, 200, 200],
+  ['POST /api/stores/:id/reviews', 401, 201, 201],
+  ['GET /api/user/account', 401, 200, 200],
+  ['PATCH /api/user/account', 401, 200, 200],
+  ['GET /api/user/hearts', 401, 200, 200],
+  ['PATCH /api/stores/:id/reviews/:reviewId', 401, 200, 403],
+  ['DELETE /api/stores/:id/reviews/:reviewId', 401, 200, 403],
 ];
 
 const permissionCases = permissions.flatMap(([route, ...statuses]) =>
@@ -81,36 +81,36 @@ describe('Access control (e2e)', () => {
   const send = (route: string, token: string | null, id = storeId): Test => {
     const http = testApp.http();
     switch (route) {
-      case 'POST /stores':
+      case 'POST /api/stores':
         return postStore(testApp, token);
-      case 'PATCH /stores/:id':
+      case 'PATCH /api/stores/:id':
         return http
-          .patch(`/stores/${id}`)
+          .patch(`/api/stores/${id}`)
           .set(auth(token))
           .send({ name: 'Renamed' });
-      case 'DELETE /stores/:id':
-        return http.delete(`/stores/${id}`).set(auth(token));
-      case 'POST /stores/:id/heart':
-        return http.post(`/stores/${id}/heart`).set(auth(token));
-      case 'POST /stores/:id/reviews':
+      case 'DELETE /api/stores/:id':
+        return http.delete(`/api/stores/${id}`).set(auth(token));
+      case 'POST /api/stores/:id/heart':
+        return http.post(`/api/stores/${id}/heart`).set(auth(token));
+      case 'POST /api/stores/:id/reviews':
         return postReview(testApp, token, id);
-      case 'GET /user/account':
-        return http.get('/user/account').set(auth(token));
-      case 'PATCH /user/account':
+      case 'GET /api/user/account':
+        return http.get('/api/user/account').set(auth(token));
+      case 'PATCH /api/user/account':
         return http
-          .patch('/user/account')
+          .patch('/api/user/account')
           .set(auth(token))
           .send({ name: 'Renamed' });
-      case 'GET /user/hearts':
-        return http.get('/user/hearts').set(auth(token));
-      case 'PATCH /stores/:id/reviews/:reviewId':
+      case 'GET /api/user/hearts':
+        return http.get('/api/user/hearts').set(auth(token));
+      case 'PATCH /api/stores/:id/reviews/:reviewId':
         return http
-          .patch(`/stores/${id}/reviews/${reviewId}`)
+          .patch(`/api/stores/${id}/reviews/${reviewId}`)
           .set(auth(token))
           .send({ rating: 1 });
-      case 'DELETE /stores/:id/reviews/:reviewId':
+      case 'DELETE /api/stores/:id/reviews/:reviewId':
         return http
-          .delete(`/stores/${id}/reviews/${reviewId}`)
+          .delete(`/api/stores/${id}/reviews/${reviewId}`)
           .set(auth(token));
     }
     throw new Error(`No request for ${route}`);
@@ -118,11 +118,14 @@ describe('Access control (e2e)', () => {
 
   /** Everything a rejected request must leave unchanged. */
   const state = async () => {
-    const list = await testApp.http().get('/stores').expect(200);
-    const store = await testApp.http().get(`/stores/${storeId}`).expect(200);
+    const list = await testApp.http().get('/api/stores').expect(200);
+    const store = await testApp
+      .http()
+      .get(`/api/stores/${storeId}`)
+      .expect(200);
     const accounts = await Promise.all(
       Object.values(users).map(({ token }) =>
-        testApp.http().get('/user/account').set(auth(token)).expect(200),
+        testApp.http().get('/api/user/account').set(auth(token)).expect(200),
       ),
     );
     return {
@@ -159,14 +162,14 @@ describe('Access control (e2e)', () => {
 
   describe('public routes', () => {
     it.each([
-      '/stores',
-      '/stores/:id',
-      '/stores/slug/coffee-corner',
-      '/stores/search?q=coffee',
-      `/stores/near?lat=${places.hamilton.lat}&lng=${places.hamilton.lng}`,
-      '/stores/top',
-      '/tags',
-      '/tags/Wifi',
+      '/api/stores',
+      '/api/stores/:id',
+      '/api/stores/slug/coffee-corner',
+      '/api/stores/search?q=coffee',
+      `/api/stores/near?lat=${places.hamilton.lat}&lng=${places.hamilton.lng}`,
+      '/api/stores/top',
+      '/api/tags',
+      '/api/tags/Wifi',
     ])('GET %s needs no login', async (path) => {
       await testApp.http().get(path.replace(':id', storeId)).expect(200);
     });
@@ -182,26 +185,26 @@ describe('Access control (e2e)', () => {
     });
 
     it.each(['id', 'author', 'slug', 'created'])(
-      'POST /stores rejects %s',
+      'POST /api/stores rejects %s',
       async (field) => {
         const { body } = await postStore(testApp, users.author.token)
           .field(field, values()[field])
           .expect(400);
 
         expect(body.message).toContain(notAllowed(field));
-        const list = await testApp.http().get('/stores').expect(200);
+        const list = await testApp.http().get('/api/stores').expect(200);
         expect(list.body.paging.count).toBe(1);
       },
     );
 
     it.each(['id', 'author', 'slug', 'created'])(
-      'PATCH /stores/:id rejects %s and leaves the store unchanged',
+      'PATCH /api/stores/:id rejects %s and leaves the store unchanged',
       async (field) => {
         const before = await state();
 
         const { body } = await testApp
           .http()
-          .patch(`/stores/${storeId}`)
+          .patch(`/api/stores/${storeId}`)
           .set(auth(users.author.token))
           .send({ [field]: values()[field] })
           .expect(400);
@@ -212,13 +215,13 @@ describe('Access control (e2e)', () => {
     );
 
     it.each(['id', 'author', 'store', 'created'])(
-      'POST /stores/:id/reviews rejects %s and saves no review',
+      'POST /api/stores/:id/reviews rejects %s and saves no review',
       async (field) => {
         const before = await state();
 
         const { body } = await testApp
           .http()
-          .post(`/stores/${storeId}/reviews`)
+          .post(`/api/stores/${storeId}/reviews`)
           .set(auth(users.otherUser.token))
           .send({ text: 'Lovely place', rating: 5, [field]: missingId })
           .expect(400);
@@ -229,13 +232,13 @@ describe('Access control (e2e)', () => {
     );
 
     it.each(['id', 'hearts', 'resetPasswordToken'])(
-      'PATCH /user/account rejects %s and leaves the account unchanged',
+      'PATCH /api/user/account rejects %s and leaves the account unchanged',
       async (field) => {
         const before = await state();
 
         const { body } = await testApp
           .http()
-          .patch('/user/account')
+          .patch('/api/user/account')
           .set(auth(users.author.token))
           .send({ [field]: field === 'hearts' ? [storeId] : missingId })
           .expect(400);

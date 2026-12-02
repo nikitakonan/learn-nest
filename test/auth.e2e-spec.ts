@@ -25,17 +25,17 @@ describe('Auth (e2e)', () => {
   });
 
   const register = (body: object) =>
-    testApp.http().post('/auth/register').send(body);
+    testApp.http().post('/api/auth/register').send(body);
   const login = (email: string, password: string) =>
-    testApp.http().post('/auth/login').send({ email, password });
+    testApp.http().post('/api/auth/login').send({ email, password });
   const account = (token?: string) => {
-    const req = testApp.http().get('/user/account');
+    const req = testApp.http().get('/api/user/account');
     return token ? req.set('Authorization', `Bearer ${token}`) : req;
   };
 
   /** Requests a reset email and returns the token from its link. */
   const requestResetToken = async (email = defaultUser.email) => {
-    await testApp.http().post('/auth/forgot').send({ email }).expect(200);
+    await testApp.http().post('/api/auth/forgot').send({ email }).expect(200);
     const mail = testApp.mails.at(-1);
     return mail.text.match(/http:\/\/e2e\.test\/reset\/([0-9a-f]{64})/)[1];
   };
@@ -177,7 +177,7 @@ describe('Auth (e2e)', () => {
 
         await testApp
           .http()
-          .get('/user/account')
+          .get('/api/user/account')
           .set('Authorization', `${scheme} ${access_token}`)
           .expect(401);
       },
@@ -188,7 +188,7 @@ describe('Auth (e2e)', () => {
 
       await testApp
         .http()
-        .get('/user/account')
+        .get('/api/user/account')
         .set('Authorization', access_token)
         .expect(401);
     });
@@ -216,10 +216,10 @@ describe('Auth (e2e)', () => {
       expect(testApp.mails).toHaveLength(1);
       expect(testApp.mails[0].to).toBe(defaultUser.email);
 
-      await testApp.http().get(`/auth/reset/${token}`).expect(200);
+      await testApp.http().get(`/api/auth/reset/${token}`).expect(200);
       const { body } = await testApp
         .http()
-        .post(`/auth/reset/${token}`)
+        .post(`/api/auth/reset/${token}`)
         .send({ password: 'newpass123', passwordConfirm: 'newpass123' })
         .expect(200);
 
@@ -232,7 +232,7 @@ describe('Auth (e2e)', () => {
     it('gives the same response for an unknown email and sends nothing', async () => {
       const { body } = await testApp
         .http()
-        .post('/auth/forgot')
+        .post('/api/auth/forgot')
         .send({ email: 'nobody@example.com' })
         .expect(200);
 
@@ -243,7 +243,7 @@ describe('Auth (e2e)', () => {
     it('rejects an invalid email and sends nothing', async () => {
       const { body } = await testApp
         .http()
-        .post('/auth/forgot')
+        .post('/api/auth/forgot')
         .send({ email: 'not-an-email' })
         .expect(400);
 
@@ -257,7 +257,7 @@ describe('Auth (e2e)', () => {
 
       const { body } = await testApp
         .http()
-        .post(`/auth/reset/${token}`)
+        .post(`/api/auth/reset/${token}`)
         .send({ password: 'short', passwordConfirm: 'short' })
         .expect(400);
 
@@ -265,7 +265,7 @@ describe('Auth (e2e)', () => {
         'password must be longer than or equal to 8 characters',
       );
       await login(defaultUser.email, defaultUser.password).expect(200);
-      await testApp.http().get(`/auth/reset/${token}`).expect(200);
+      await testApp.http().get(`/api/auth/reset/${token}`).expect(200);
     });
 
     it('does not store the token itself', async () => {
@@ -285,12 +285,12 @@ describe('Auth (e2e)', () => {
       const reset = () =>
         testApp
           .http()
-          .post(`/auth/reset/${token}`)
+          .post(`/api/auth/reset/${token}`)
           .send({ password: 'newpass123', passwordConfirm: 'newpass123' });
 
       await reset().expect(200);
       await reset().expect(400);
-      await testApp.http().get(`/auth/reset/${token}`).expect(400);
+      await testApp.http().get(`/api/auth/reset/${token}`).expect(400);
     });
 
     // Backlog #19: the token is checked and the password set in separate
@@ -303,7 +303,7 @@ describe('Auth (e2e)', () => {
         const reset = (password: string) =>
           testApp
             .http()
-            .post(`/auth/reset/${token}`)
+            .post(`/api/auth/reset/${token}`)
             .send({ password, passwordConfirm: password });
 
         const responses = await Promise.all([
@@ -325,14 +325,14 @@ describe('Auth (e2e)', () => {
 
       const { body } = await testApp
         .http()
-        .get(`/auth/reset/${token}`)
+        .get(`/api/auth/reset/${token}`)
         .expect(400);
       expect(body.message).toBe(
         'Password reset link is invalid or has expired',
       );
       await testApp
         .http()
-        .post(`/auth/reset/${token}`)
+        .post(`/api/auth/reset/${token}`)
         .send({ password: 'newpass123', passwordConfirm: 'newpass123' })
         .expect(400);
       await login(defaultUser.email, defaultUser.password).expect(200);
@@ -341,7 +341,7 @@ describe('Auth (e2e)', () => {
     it('rejects an unknown token', async () => {
       await testApp
         .http()
-        .get(`/auth/reset/${'0'.repeat(64)}`)
+        .get(`/api/auth/reset/${'0'.repeat(64)}`)
         .expect(400);
     });
 
@@ -350,8 +350,8 @@ describe('Auth (e2e)', () => {
       const first = await requestResetToken();
       const second = await requestResetToken();
 
-      await testApp.http().get(`/auth/reset/${first}`).expect(400);
-      await testApp.http().get(`/auth/reset/${second}`).expect(200);
+      await testApp.http().get(`/api/auth/reset/${first}`).expect(400);
+      await testApp.http().get(`/api/auth/reset/${second}`).expect(200);
     });
 
     it('keeps the old password when the new one is invalid', async () => {
@@ -360,13 +360,13 @@ describe('Auth (e2e)', () => {
 
       await testApp
         .http()
-        .post(`/auth/reset/${token}`)
+        .post(`/api/auth/reset/${token}`)
         .send({ password: 'newpass123', passwordConfirm: 'different1' })
         .expect(400);
 
       await login(defaultUser.email, defaultUser.password).expect(200);
       // A failed attempt doesn't use up the link.
-      await testApp.http().get(`/auth/reset/${token}`).expect(200);
+      await testApp.http().get(`/api/auth/reset/${token}`).expect(200);
     });
   });
 });

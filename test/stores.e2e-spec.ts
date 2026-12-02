@@ -42,7 +42,7 @@ describe('Stores (e2e)', () => {
     await testApp.close();
   });
 
-  describe('POST /stores', () => {
+  describe('POST /api/stores', () => {
     it('creates a store with a resized photo, its tags and [lng, lat]', async () => {
       const { body } = await postStore(testApp, author.token, {
         tags: 'Wifi, Open Late',
@@ -89,7 +89,7 @@ describe('Stores (e2e)', () => {
         }).expect(201);
 
         expect(tagNames(body)).toEqual(['Made Up', 'Wifi']);
-        const tags = await testApp.http().get('/tags').expect(200);
+        const tags = await testApp.http().get('/api/tags').expect(200);
         expect(tags.body.tags).toContainEqual({ name: 'Made Up', count: 1 });
       });
 
@@ -125,12 +125,12 @@ describe('Stores (e2e)', () => {
         expect(await tagsNamed('brand new')).toHaveLength(1);
       });
 
-      it('creates missing tags on PATCH /stores/:id too', async () => {
+      it('creates missing tags on PATCH /api/stores/:id too', async () => {
         const store = await createStore(testApp, author.token);
 
         const { body } = await testApp
           .http()
-          .patch(`/stores/${store.id}`)
+          .patch(`/api/stores/${store.id}`)
           .set(auth(author.token))
           .send({ tags: ['vegan', 'Dog Friendly'] })
           .expect(200);
@@ -153,7 +153,7 @@ describe('Stores (e2e)', () => {
         expect(second.slug).toBe('coffee-corner-2');
         await testApp
           .http()
-          .delete(`/stores/${first.id}`)
+          .delete(`/api/stores/${first.id}`)
           .set(auth(author.token))
           .expect(200);
 
@@ -162,7 +162,7 @@ describe('Stores (e2e)', () => {
         expect(third.slug).not.toBe('coffee-corner-2');
         const { body } = await testApp
           .http()
-          .get(`/stores/slug/${third.slug}`)
+          .get(`/api/stores/slug/${third.slug}`)
           .expect(200);
         expect(body.id).toBe(third.id);
       });
@@ -194,15 +194,15 @@ describe('Stores (e2e)', () => {
     it('requires login', async () => {
       await testApp
         .http()
-        .post('/stores')
+        .post('/api/stores')
         .field('name', 'Coffee Corner')
         .expect(401);
     });
 
-    /** Checks that a rejected POST /stores saved no store and no photo. */
+    /** Checks that a rejected POST /api/stores saved no store and no photo. */
     const expectNothingSaved = async (filesBefore: string[]) => {
       await expect(readdir(uploads())).resolves.toEqual(filesBefore);
-      const { body } = await testApp.http().get('/stores').expect(200);
+      const { body } = await testApp.http().get('/api/stores').expect(200);
       expect(body.paging.count).toBe(0);
     };
 
@@ -290,14 +290,14 @@ describe('Stores (e2e)', () => {
 
       // Validation runs before the upload, so no file was written.
       await expect(readdir(uploads())).resolves.toEqual(filesBefore);
-      const { body } = await testApp.http().get('/stores').expect(200);
+      const { body } = await testApp.http().get('/api/stores').expect(200);
       expect(body.paging.count).toBe(0);
     });
 
     it('rejects unknown fields', async () => {
       const { body } = await testApp
         .http()
-        .post('/stores')
+        .post('/api/stores')
         .set(auth(author.token))
         .field('name', 'Coffee Corner')
         .field('description', 'x')
@@ -313,11 +313,11 @@ describe('Stores (e2e)', () => {
     });
   });
 
-  describe('GET /stores', () => {
+  describe('GET /api/stores', () => {
     it('returns an empty first page when there are no stores', async () => {
       await testApp
         .http()
-        .get('/stores')
+        .get('/api/stores')
         .expect(200)
         .expect({ data: [], paging: { page: 1, pages: 0, count: 0 } });
     });
@@ -327,7 +327,7 @@ describe('Stores (e2e)', () => {
         await createStore(testApp, author.token, { name: `Store ${i}` });
       }
 
-      const first = await testApp.http().get('/stores').expect(200);
+      const first = await testApp.http().get('/api/stores').expect(200);
       expect(first.body.paging).toEqual({ page: 1, pages: 2, count: 5 });
       expect(first.body.data.map((store) => store.name)).toEqual([
         'Store 5',
@@ -336,7 +336,7 @@ describe('Stores (e2e)', () => {
         'Store 2',
       ]);
 
-      const second = await testApp.http().get('/stores?page=2').expect(200);
+      const second = await testApp.http().get('/api/stores?page=2').expect(200);
       expect(second.body.data.map((store) => store.name)).toEqual(['Store 1']);
     });
 
@@ -347,14 +347,17 @@ describe('Stores (e2e)', () => {
     ])('rejects page=%s', async (page, message) => {
       const { body } = await testApp
         .http()
-        .get(`/stores?page=${page}`)
+        .get(`/api/stores?page=${page}`)
         .expect(400);
 
       expect(body.message).toContain(message);
     });
 
     it('treats an empty page as page 1', async () => {
-      const { body } = await testApp.http().get('/stores?page=').expect(200);
+      const { body } = await testApp
+        .http()
+        .get('/api/stores?page=')
+        .expect(200);
 
       expect(body.paging.page).toBe(1);
     });
@@ -362,7 +365,7 @@ describe('Stores (e2e)', () => {
     it.each(['abc', '2abc'])('rejects page=%s with 400', async (page) => {
       const { body } = await testApp
         .http()
-        .get(`/stores?page=${page}`)
+        .get(`/api/stores?page=${page}`)
         .expect(400);
 
       expect(JSON.stringify(body.message)).toMatch(/page/);
@@ -371,12 +374,15 @@ describe('Stores (e2e)', () => {
     it('rejects a page past the last one', async () => {
       await createStore(testApp, author.token);
 
-      const { body } = await testApp.http().get('/stores?page=2').expect(400);
+      const { body } = await testApp
+        .http()
+        .get('/api/stores?page=2')
+        .expect(400);
       expect(body.message).toBe('No such page 2');
     });
   });
 
-  describe('GET /stores/:id and /stores/slug/:slug', () => {
+  describe('GET /api/stores/:id and /stores/slug/:slug', () => {
     it('returns the store with its reviews, newest first', async () => {
       const store = await createStore(testApp, author.token);
       await postReview(testApp, otherUser.token, store.id, {
@@ -388,7 +394,7 @@ describe('Stores (e2e)', () => {
 
       const { body } = await testApp
         .http()
-        .get(`/stores/${store.id}`)
+        .get(`/api/stores/${store.id}`)
         .expect(200);
 
       expect(body.reviews.map((review) => review.text)).toEqual([
@@ -404,22 +410,22 @@ describe('Stores (e2e)', () => {
 
       const { body } = await testApp
         .http()
-        .get('/stores/slug/coffee-corner')
+        .get('/api/stores/slug/coffee-corner')
         .expect(200);
       expect(body.id).toBe(store.id);
     });
 
     it('returns 404 for an unknown id or slug', async () => {
-      await testApp.http().get(`/stores/${missingId}`).expect(404);
-      await testApp.http().get('/stores/slug/nope').expect(404);
+      await testApp.http().get(`/api/stores/${missingId}`).expect(404);
+      await testApp.http().get('/api/stores/slug/nope').expect(404);
     });
 
     it('returns 400 for an id that is not a UUID', async () => {
-      await testApp.http().get('/stores/123').expect(400);
+      await testApp.http().get('/api/stores/123').expect(400);
     });
   });
 
-  describe('PATCH /stores/:id', () => {
+  describe('PATCH /api/stores/:id', () => {
     let store: Awaited<ReturnType<typeof createStore>>;
 
     beforeEach(async () => {
@@ -427,7 +433,7 @@ describe('Stores (e2e)', () => {
     });
 
     const patch = (token: string, id = store.id) =>
-      testApp.http().patch(`/stores/${id}`).set(auth(token));
+      testApp.http().patch(`/api/stores/${id}`).set(auth(token));
 
     it('lets the author update fields with JSON, keeping the rest', async () => {
       const { body } = await patch(author.token)
@@ -445,7 +451,7 @@ describe('Stores (e2e)', () => {
         'Licensed',
         'Vegan',
       ]);
-      await testApp.http().get('/stores/slug/tea-time').expect(200);
+      await testApp.http().get('/api/stores/slug/tea-time').expect(200);
     });
 
     it('updates coordinates and the photo with multipart form-data', async () => {
@@ -482,7 +488,7 @@ describe('Stores (e2e)', () => {
 
       const { body } = await testApp
         .http()
-        .get(`/stores/${store.id}`)
+        .get(`/api/stores/${store.id}`)
         .expect(200);
       expect(body.name).toBe('Coffee Corner');
     });
@@ -505,12 +511,12 @@ describe('Stores (e2e)', () => {
     ])(
       'rejects %s and leaves the store unchanged',
       async (_, fields, message) => {
-        const before = await testApp.http().get(`/stores/${store.id}`);
+        const before = await testApp.http().get(`/api/stores/${store.id}`);
 
         const { body } = await patch(author.token).send(fields).expect(400);
 
         expect(body.message).toContain(message);
-        const after = await testApp.http().get(`/stores/${store.id}`);
+        const after = await testApp.http().get(`/api/stores/${store.id}`);
         expect(after.body).toEqual(before.body);
       },
     );
@@ -523,7 +529,7 @@ describe('Stores (e2e)', () => {
         .expect(400);
 
       await expect(readdir(uploads())).resolves.toEqual(filesBefore);
-      const { body } = await testApp.http().get(`/stores/${store.id}`);
+      const { body } = await testApp.http().get(`/api/stores/${store.id}`);
       expect(body.photo).toBe(store.photo);
     });
 
@@ -531,32 +537,32 @@ describe('Stores (e2e)', () => {
       await patch(author.token, missingId).send({ name: 'X' }).expect(404);
       await testApp
         .http()
-        .patch(`/stores/${store.id}`)
+        .patch(`/api/stores/${store.id}`)
         .send({ name: 'X' })
         .expect(401);
     });
   });
 
-  describe('DELETE /stores/:id', () => {
+  describe('DELETE /api/stores/:id', () => {
     it('lets the author delete the store with its reviews and hearts', async () => {
       const store = await createStore(testApp, author.token);
       await postReview(testApp, otherUser.token, store.id).expect(201);
       await testApp
         .http()
-        .post(`/stores/${store.id}/heart`)
+        .post(`/api/stores/${store.id}/heart`)
         .set(auth(otherUser.token))
         .expect(200);
 
       await testApp
         .http()
-        .delete(`/stores/${store.id}`)
+        .delete(`/api/stores/${store.id}`)
         .set(auth(author.token))
         .expect(200);
 
-      await testApp.http().get(`/stores/${store.id}`).expect(404);
+      await testApp.http().get(`/api/stores/${store.id}`).expect(404);
       const hearts = await testApp
         .http()
-        .get('/user/hearts')
+        .get('/api/user/hearts')
         .set(auth(otherUser.token))
         .expect(200);
       expect(hearts.body).toEqual([]);
@@ -569,7 +575,7 @@ describe('Stores (e2e)', () => {
 
       await testApp
         .http()
-        .delete(`/stores/${store.id}`)
+        .delete(`/api/stores/${store.id}`)
         .set(auth(author.token))
         .expect(200);
 
@@ -582,11 +588,11 @@ describe('Stores (e2e)', () => {
 
       await testApp
         .http()
-        .delete(`/stores/${store.id}`)
+        .delete(`/api/stores/${store.id}`)
         .set(auth(author.token))
         .expect(200);
 
-      await testApp.http().get(`/stores/${store.id}`).expect(404);
+      await testApp.http().get(`/api/stores/${store.id}`).expect(404);
     });
 
     it('forbids other users and keeps the photo', async () => {
@@ -594,23 +600,23 @@ describe('Stores (e2e)', () => {
 
       await testApp
         .http()
-        .delete(`/stores/${store.id}`)
+        .delete(`/api/stores/${store.id}`)
         .set(auth(otherUser.token))
         .expect(403);
-      await testApp.http().get(`/stores/${store.id}`).expect(200);
+      await testApp.http().get(`/api/stores/${store.id}`).expect(200);
       await expect(readdir(uploads())).resolves.toContain(store.photo);
     });
 
     it('returns 404 for an unknown store', async () => {
       await testApp
         .http()
-        .delete(`/stores/${missingId}`)
+        .delete(`/api/stores/${missingId}`)
         .set(auth(author.token))
         .expect(404);
     });
   });
 
-  describe('GET /stores/search', () => {
+  describe('GET /api/stores/search', () => {
     beforeEach(async () => {
       await createStore(testApp, author.token, {
         name: 'Quiet Tea House',
@@ -627,7 +633,7 @@ describe('Stores (e2e)', () => {
     });
 
     const search = (q: string) =>
-      testApp.http().get('/stores/search').query({ q });
+      testApp.http().get('/api/stores/search').query({ q });
 
     it('ranks name matches above description matches', async () => {
       const { body } = await search('coffee').expect(200);
@@ -673,14 +679,14 @@ describe('Stores (e2e)', () => {
     });
 
     it('requires q', async () => {
-      await testApp.http().get('/stores/search').expect(400);
+      await testApp.http().get('/api/stores/search').expect(400);
       await search('').expect(400);
     });
   });
 
-  describe('GET /stores/near', () => {
+  describe('GET /api/stores/near', () => {
     const near = (lat: number | string, lng: number | string) =>
-      testApp.http().get('/stores/near').query({ lat, lng });
+      testApp.http().get('/api/stores/near').query({ lat, lng });
 
     it('returns stores within 10 km, closest first', async () => {
       await createStore(testApp, author.token, {
@@ -734,7 +740,7 @@ describe('Stores (e2e)', () => {
     });
   });
 
-  describe('GET /stores/top', () => {
+  describe('GET /api/stores/top', () => {
     it('ranks stores with at least two reviews by average rating', async () => {
       const good = await createStore(testApp, author.token, { name: 'Good' });
       const okay = await createStore(testApp, author.token, { name: 'Okay' });
@@ -754,7 +760,7 @@ describe('Stores (e2e)', () => {
         }).expect(201);
       }
 
-      const { body } = await testApp.http().get('/stores/top').expect(200);
+      const { body } = await testApp.http().get('/api/stores/top').expect(200);
 
       expect(
         body.map(({ name, averageRating, reviewCount }) => ({
@@ -771,7 +777,7 @@ describe('Stores (e2e)', () => {
     it('returns an empty list without reviews', async () => {
       await createStore(testApp, author.token);
 
-      await testApp.http().get('/stores/top').expect(200).expect([]);
+      await testApp.http().get('/api/stores/top').expect(200).expect([]);
     });
 
     it('returns at most eight stores, dropping the lowest rated', async () => {
@@ -798,7 +804,7 @@ describe('Stores (e2e)', () => {
         }
       }
 
-      const { body } = await testApp.http().get('/stores/top').expect(200);
+      const { body } = await testApp.http().get('/api/stores/top').expect(200);
 
       expect(body.map((store) => store.averageRating)).toEqual([
         5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5,
@@ -806,7 +812,7 @@ describe('Stores (e2e)', () => {
     });
   });
 
-  describe('GET /tags', () => {
+  describe('GET /api/tags', () => {
     beforeEach(async () => {
       await createStore(testApp, author.token, {
         name: 'A',
@@ -826,7 +832,7 @@ describe('Stores (e2e)', () => {
     ];
 
     it('lists tag counts, most used first, and all stores', async () => {
-      const { body } = await testApp.http().get('/tags').expect(200);
+      const { body } = await testApp.http().get('/api/tags').expect(200);
 
       expect(body.tags).toEqual(expectedTags);
       expect(body.tag).toBeUndefined();
@@ -834,7 +840,7 @@ describe('Stores (e2e)', () => {
     });
 
     it('filters stores by tag, keeping all tags of each store', async () => {
-      const { body } = await testApp.http().get('/tags/Wifi').expect(200);
+      const { body } = await testApp.http().get('/api/tags/Wifi').expect(200);
 
       expect(body.tags).toEqual(expectedTags);
       expect(body.tag).toBe('Wifi');
@@ -844,13 +850,13 @@ describe('Stores (e2e)', () => {
     });
 
     it('matches the tag whatever its case', async () => {
-      const { body } = await testApp.http().get('/tags/wifi').expect(200);
+      const { body } = await testApp.http().get('/api/tags/wifi').expect(200);
 
       expect(body.stores.map((store) => store.name)).toEqual(['B', 'A']);
     });
 
     it('returns no stores for an unused tag', async () => {
-      const { body } = await testApp.http().get('/tags/Nope').expect(200);
+      const { body } = await testApp.http().get('/api/tags/Nope').expect(200);
 
       expect(body.stores).toEqual([]);
     });

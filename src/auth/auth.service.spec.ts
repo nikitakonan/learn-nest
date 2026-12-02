@@ -211,7 +211,7 @@ describe('AuthService', () => {
       await service.forgotPassword('jane@example.com');
 
       expect(mailService.send.mock.calls[0][0].text).toMatch(
-        /http:\/\/localhost:4000\/auth\/reset\/[0-9a-f]{64}/,
+        /http:\/\/localhost:4000\/api\/auth\/reset\/[0-9a-f]{64}/,
       );
     });
 

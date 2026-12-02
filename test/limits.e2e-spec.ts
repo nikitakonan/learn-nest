@@ -104,10 +104,10 @@ describe('Limits (e2e)', () => {
     await testApp.close();
   });
 
-  /** Checks that a rejected POST /stores saved no store and no photo. */
+  /** Checks that a rejected POST /api/stores saved no store and no photo. */
   const expectNoStoreSaved = async (filesBefore: string[]) => {
     await expect(readdir(uploads())).resolves.toEqual(filesBefore);
-    const { body } = await testApp.http().get('/stores').expect(200);
+    const { body } = await testApp.http().get('/api/stores').expect(200);
     expect(body.paging.count).toBe(0);
   };
 
@@ -152,17 +152,17 @@ describe('Limits (e2e)', () => {
     ];
 
     it.each(fields)(
-      'POST /stores accepts a %s of %i',
+      'POST /api/stores accepts a %s of %i',
       async (_, max, values) => {
         await postStore(testApp, author.token, values(max)).expect(201);
 
-        const { body } = await testApp.http().get('/stores').expect(200);
+        const { body } = await testApp.http().get('/api/stores').expect(200);
         expect(body.paging.count).toBe(1);
       },
     );
 
     it.each(fields)(
-      'POST /stores rejects a %s over %i and saves nothing',
+      'POST /api/stores rejects a %s over %i and saves nothing',
       async (_, max, values, message) => {
         const filesBefore = await readdir(uploads());
 
@@ -185,20 +185,20 @@ describe('Limits (e2e)', () => {
         'tags must contain no more than 10 elements',
       ],
     ])(
-      'PATCH /stores/:id rejects %s and leaves the store unchanged',
+      'PATCH /api/stores/:id rejects %s and leaves the store unchanged',
       async (_, fields, message) => {
         const store = await createStore(testApp, author.token);
-        const before = await testApp.http().get(`/stores/${store.id}`);
+        const before = await testApp.http().get(`/api/stores/${store.id}`);
 
         const { body } = await testApp
           .http()
-          .patch(`/stores/${store.id}`)
+          .patch(`/api/stores/${store.id}`)
           .set(auth(author.token))
           .send(fields)
           .expect(400);
 
         expect(body.message).toContain(message);
-        const after = await testApp.http().get(`/stores/${store.id}`);
+        const after = await testApp.http().get(`/api/stores/${store.id}`);
         expect(after.body).toEqual(before.body);
       },
     );
@@ -236,13 +236,13 @@ describe('Limits (e2e)', () => {
 
       await testApp
         .http()
-        .patch(`/stores/${store.id}`)
+        .patch(`/api/stores/${store.id}`)
         .set(auth(author.token))
         .attach('photo', pngOfSize(5 * MB + 1), 'photo.png')
         .expect(413);
 
       await expect(readdir(uploads())).resolves.toEqual(filesBefore);
-      const { body } = await testApp.http().get(`/stores/${store.id}`);
+      const { body } = await testApp.http().get(`/api/stores/${store.id}`);
       expect(body.photo).toBe(store.photo);
     });
 
@@ -312,7 +312,7 @@ describe('Limits (e2e)', () => {
 
   describe('search', () => {
     const search = (q: string) =>
-      testApp.http().get('/stores/search').query({ q });
+      testApp.http().get('/api/stores/search').query({ q });
 
     it('accepts a q of 100 characters', async () => {
       await search(chars(100)).expect(200);
@@ -335,7 +335,7 @@ describe('Limits (e2e)', () => {
       };
       return testApp
         .http()
-        .post('/auth/register')
+        .post('/api/auth/register')
         .send({ ...user, passwordConfirm: user.password });
     };
     // `author` is the only user before each test.
@@ -360,7 +360,7 @@ describe('Limits (e2e)', () => {
       const { email = 'new@example.com', password = 'secret123' } = fields;
       await testApp
         .http()
-        .post('/auth/login')
+        .post('/api/auth/login')
         .send({ email, password })
         .expect(200);
     });
@@ -394,7 +394,7 @@ describe('Limits (e2e)', () => {
     it('reset rejects a password over 72 bytes and keeps the link', async () => {
       await testApp
         .http()
-        .post('/auth/forgot')
+        .post('/api/auth/forgot')
         .send({ email: author.email })
         .expect(200);
       const token = testApp.mails
@@ -403,26 +403,26 @@ describe('Limits (e2e)', () => {
 
       const { body } = await testApp
         .http()
-        .post(`/auth/reset/${token}`)
+        .post(`/api/auth/reset/${token}`)
         .send({ password: chars(73), passwordConfirm: chars(73) })
         .expect(400);
 
       expect(JSON.stringify(body.message)).toMatch(/password/);
-      await testApp.http().get(`/auth/reset/${token}`).expect(200);
+      await testApp.http().get(`/api/auth/reset/${token}`).expect(200);
     });
 
-    describe('PATCH /user/account', () => {
+    describe('PATCH /api/user/account', () => {
       const update = (fields: object): Test =>
         testApp
           .http()
-          .patch('/user/account')
+          .patch('/api/user/account')
           .set(auth(author.token))
           .send(fields);
       const account = async () =>
         (
           await testApp
             .http()
-            .get('/user/account')
+            .get('/api/user/account')
             .set(auth(author.token))
             .expect(200)
         ).body;

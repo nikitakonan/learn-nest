@@ -33,7 +33,10 @@ describe('Reviews (e2e)', () => {
   });
 
   const storedReviews = async () => {
-    const { body } = await testApp.http().get(`/stores/${storeId}`).expect(200);
+    const { body } = await testApp
+      .http()
+      .get(`/api/stores/${storeId}`)
+      .expect(200);
     return body.reviews as {
       text: string;
       rating: number;
@@ -150,7 +153,7 @@ describe('Reviews (e2e)', () => {
   it('requires login', async () => {
     await testApp
       .http()
-      .post(`/stores/${storeId}/reviews`)
+      .post(`/api/stores/${storeId}/reviews`)
       .send({ text: 'Hi', rating: 5 })
       .expect(401);
   });
@@ -169,13 +172,13 @@ describe('Reviews (e2e)', () => {
     const edit = (token: string | null, body: object, store = storeId) =>
       testApp
         .http()
-        .patch(`/stores/${store}/reviews/${reviewId}`)
+        .patch(`/api/stores/${store}/reviews/${reviewId}`)
         .set(auth(token))
         .send(body);
     const remove = (token: string | null, store = storeId) =>
       testApp
         .http()
-        .delete(`/stores/${store}/reviews/${reviewId}`)
+        .delete(`/api/stores/${store}/reviews/${reviewId}`)
         .set(auth(token));
     const expectUnchanged = async () => {
       expect(await storedReviews()).toMatchObject([
@@ -256,7 +259,7 @@ describe('Reviews (e2e)', () => {
       await remove(reviewer.token, otherStore.id).expect(404);
       await testApp
         .http()
-        .patch(`/stores/${storeId}/reviews/${missingId}`)
+        .patch(`/api/stores/${storeId}/reviews/${missingId}`)
         .set(auth(reviewer.token))
         .send({ rating: 1 })
         .expect(404);
@@ -267,7 +270,10 @@ describe('Reviews (e2e)', () => {
 
     it('updates the /stores/top average after an edit and a delete', async () => {
       const average = async () => {
-        const { body } = await testApp.http().get('/stores/top').expect(200);
+        const { body } = await testApp
+          .http()
+          .get('/api/stores/top')
+          .expect(200);
         return body.map((store) => store.averageRating);
       };
       await postReview(testApp, reviewer.token, storeId, {

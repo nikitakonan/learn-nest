@@ -77,22 +77,22 @@ describe('Response format (e2e)', () => {
       [
         'a failed validation',
         400,
-        () => testApp.http().post('/auth/register').send({}),
+        () => testApp.http().post('/api/auth/register').send({}),
       ],
-      ['an invalid UUID', 400, () => testApp.http().get('/stores/abc')],
+      ['an invalid UUID', 400, () => testApp.http().get('/api/stores/abc')],
       [
         'a page past the last one',
         400,
-        () => testApp.http().get('/stores?page=5'),
+        () => testApp.http().get('/api/stores?page=5'),
       ],
-      ['a missing token', 401, () => testApp.http().get('/user/account')],
+      ['a missing token', 401, () => testApp.http().get('/api/user/account')],
       [
         'a wrong password',
         401,
         () =>
           testApp
             .http()
-            .post('/auth/login')
+            .post('/api/auth/login')
             .send({ email: author.email, password: 'wrong-password' }),
       ],
       [
@@ -101,15 +101,19 @@ describe('Response format (e2e)', () => {
         () =>
           testApp
             .http()
-            .delete(`/stores/${storeId}`)
+            .delete(`/api/stores/${storeId}`)
             .set(auth(otherUser.token)),
       ],
       [
         'an unknown store',
         404,
-        () => testApp.http().get(`/stores/${missingId}`),
+        () => testApp.http().get(`/api/stores/${missingId}`),
       ],
-      ['an unknown route', 404, () => testApp.http().get('/no-such-route')],
+      [
+        'an unknown API route',
+        404,
+        () => testApp.http().get('/api/no-such-route'),
+      ],
       [
         'a photo over 5 MB',
         413,
@@ -128,7 +132,7 @@ describe('Response format (e2e)', () => {
         'an email that is already registered',
         409,
         () =>
-          testApp.http().post('/auth/register').send({
+          testApp.http().post('/api/auth/register').send({
             name: 'Again',
             email: author.email,
             password: 'secret123',
@@ -159,29 +163,33 @@ describe('Response format (e2e)', () => {
       }
       await testApp
         .http()
-        .post(`/stores/${storeId}/heart`)
+        .post(`/api/stores/${storeId}/heart`)
         .set(auth(otherUser.token))
         .expect(200);
       // Gives both users a reset token, so the reset fields have values.
       for (const { email } of [author, otherUser]) {
-        await testApp.http().post('/auth/forgot').send({ email }).expect(200);
+        await testApp
+          .http()
+          .post('/api/auth/forgot')
+          .send({ email })
+          .expect(200);
       }
     });
 
     it.each([
-      ['/stores', null],
-      ['/stores/:id', null],
-      ['/stores/slug/coffee-corner', null],
-      ['/stores/search?q=coffee', null],
+      ['/api/stores', null],
+      ['/api/stores/:id', null],
+      ['/api/stores/slug/coffee-corner', null],
+      ['/api/stores/search?q=coffee', null],
       [
-        `/stores/near?lat=${places.hamilton.lat}&lng=${places.hamilton.lng}`,
+        `/api/stores/near?lat=${places.hamilton.lat}&lng=${places.hamilton.lng}`,
         null,
       ],
-      ['/stores/top', null],
-      ['/tags', null],
-      ['/tags/Wifi', null],
-      ['/user/account', 'otherUser'],
-      ['/user/hearts', 'otherUser'],
+      ['/api/stores/top', null],
+      ['/api/tags', null],
+      ['/api/tags/Wifi', null],
+      ['/api/user/account', 'otherUser'],
+      ['/api/user/hearts', 'otherUser'],
     ] as const)('GET %s returns none', async (path, as) => {
       const { body } = await testApp
         .http()
@@ -195,44 +203,47 @@ describe('Response format (e2e)', () => {
     });
 
     it.each<[string, () => Test]>([
-      ['POST /stores', () => postStore(testApp, author.token, { name: 'New' })],
       [
-        'PATCH /stores/:id',
+        'POST /api/stores',
+        () => postStore(testApp, author.token, { name: 'New' }),
+      ],
+      [
+        'PATCH /api/stores/:id',
         () =>
           testApp
             .http()
-            .patch(`/stores/${storeId}`)
+            .patch(`/api/stores/${storeId}`)
             .set(auth(author.token))
             .send({ name: 'Renamed' }),
       ],
       [
-        'POST /stores/:id/reviews',
+        'POST /api/stores/:id/reviews',
         () => postReview(testApp, otherUser.token, storeId),
       ],
       [
-        'PATCH /stores/:id/reviews/:reviewId',
+        'PATCH /api/stores/:id/reviews/:reviewId',
         () =>
           testApp
             .http()
-            .patch(`/stores/${storeId}/reviews/${reviewId}`)
+            .patch(`/api/stores/${storeId}/reviews/${reviewId}`)
             .set(auth(otherUser.token))
             .send({ rating: 3 }),
       ],
       [
-        'PATCH /user/account',
+        'PATCH /api/user/account',
         () =>
           testApp
             .http()
-            .patch('/user/account')
+            .patch('/api/user/account')
             .set(auth(otherUser.token))
             .send({ name: 'Renamed' }),
       ],
       [
-        'POST /auth/login',
+        'POST /api/auth/login',
         () =>
           testApp
             .http()
-            .post('/auth/login')
+            .post('/api/auth/login')
             .send({ email: otherUser.email, password: 'secret123' }),
       ],
     ])('%s returns none', async (_, send) => {
@@ -243,42 +254,60 @@ describe('Response format (e2e)', () => {
       expect(findSecretFields(body)).toEqual([]);
     });
 
-    // Every route that returns a store's or review's author. /stores/search and
-    // /stores/near don't load authors.
+    // Every route that returns a store's or review's author.
     it.each<[string, () => Test]>([
-      ['GET /stores', () => testApp.http().get('/stores')],
-      ['GET /stores/:id', () => testApp.http().get(`/stores/${storeId}`)],
+      ['GET /api/stores', () => testApp.http().get('/api/stores')],
       [
-        'GET /stores/slug/:slug',
-        () => testApp.http().get('/stores/slug/coffee-corner'),
+        'GET /api/stores/search',
+        () => testApp.http().get('/api/stores/search?q=coffee'),
       ],
-      ['GET /stores/top', () => testApp.http().get('/stores/top')],
-      ['GET /tags', () => testApp.http().get('/tags')],
-      ['GET /tags/:tag', () => testApp.http().get('/tags/Wifi')],
       [
-        'GET /user/hearts',
-        () => testApp.http().get('/user/hearts').set(auth(otherUser.token)),
-      ],
-      ['POST /stores', () => postStore(testApp, author.token, { name: 'New' })],
-      [
-        'PATCH /stores/:id',
+        'GET /api/stores/near',
         () =>
           testApp
             .http()
-            .patch(`/stores/${storeId}`)
+            .get(
+              `/api/stores/near?lat=${places.hamilton.lat}&lng=${places.hamilton.lng}`,
+            ),
+      ],
+      [
+        'GET /api/stores/:id',
+        () => testApp.http().get(`/api/stores/${storeId}`),
+      ],
+      [
+        'GET /api/stores/slug/:slug',
+        () => testApp.http().get('/api/stores/slug/coffee-corner'),
+      ],
+      ['GET /api/stores/top', () => testApp.http().get('/api/stores/top')],
+      ['GET /api/tags', () => testApp.http().get('/api/tags')],
+      ['GET /api/tags/:tag', () => testApp.http().get('/api/tags/Wifi')],
+      [
+        'GET /api/user/hearts',
+        () => testApp.http().get('/api/user/hearts').set(auth(otherUser.token)),
+      ],
+      [
+        'POST /api/stores',
+        () => postStore(testApp, author.token, { name: 'New' }),
+      ],
+      [
+        'PATCH /api/stores/:id',
+        () =>
+          testApp
+            .http()
+            .patch(`/api/stores/${storeId}`)
             .set(auth(author.token))
             .send({ name: 'Renamed' }),
       ],
       [
-        'POST /stores/:id/reviews',
+        'POST /api/stores/:id/reviews',
         () => postReview(testApp, otherUser.token, storeId),
       ],
       [
-        'PATCH /stores/:id/reviews/:reviewId',
+        'PATCH /api/stores/:id/reviews/:reviewId',
         () =>
           testApp
             .http()
-            .patch(`/stores/${storeId}/reviews/${reviewId}`)
+            .patch(`/api/stores/${storeId}/reviews/${reviewId}`)
             .set(auth(otherUser.token))
             .send({ rating: 3 }),
       ],
@@ -293,15 +322,16 @@ describe('Response format (e2e)', () => {
 
     it.each([
       [
-        'GET /user/account',
-        () => testApp.http().get('/user/account').set(auth(otherUser.token)),
+        'GET /api/user/account',
+        () =>
+          testApp.http().get('/api/user/account').set(auth(otherUser.token)),
       ],
       [
-        'POST /auth/login',
+        'POST /api/auth/login',
         () =>
           testApp
             .http()
-            .post('/auth/login')
+            .post('/api/auth/login')
             .send({ email: otherUser.email, password: 'secret123' }),
       ],
     ])("%s still returns the user's own email", async (_, send) => {

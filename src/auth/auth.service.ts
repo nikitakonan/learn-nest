@@ -86,7 +86,7 @@ export class AuthService {
 
     const baseUrl = this.configService.get(
       'PASSWORD_RESET_URL',
-      `http://localhost:${this.configService.get('PORT', 3000)}/auth/reset`,
+      `http://localhost:${this.configService.get('PORT', 3000)}/api/auth/reset`,
     );
     const resetUrl = `${baseUrl.replace(/\/$/, '')}/${token}`;
     // Swallow send errors: failing only for registered emails would reveal them.

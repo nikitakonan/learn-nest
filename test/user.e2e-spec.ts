@@ -35,9 +35,9 @@ describe('User (e2e)', () => {
     });
 
     const toggle = (storeId: string, token = user.token) =>
-      testApp.http().post(`/stores/${storeId}/heart`).set(auth(token));
+      testApp.http().post(`/api/stores/${storeId}/heart`).set(auth(token));
     const hearted = (token = user.token) =>
-      testApp.http().get('/user/hearts').set(auth(token)).expect(200);
+      testApp.http().get('/api/user/hearts').set(auth(token)).expect(200);
 
     it('hearts a store, then unhearts it on the next toggle', async () => {
       await toggle(first)
@@ -81,7 +81,7 @@ describe('User (e2e)', () => {
 
       const { body } = await testApp
         .http()
-        .post('/auth/login')
+        .post('/api/auth/login')
         .send({ email: user.email, password: 'secret123' })
         .expect(200);
       expect(body.user.hearts).toEqual([first]);
@@ -116,12 +116,12 @@ describe('User (e2e)', () => {
     );
 
     it('requires login', async () => {
-      await testApp.http().post(`/stores/${first}/heart`).expect(401);
-      await testApp.http().get('/user/hearts').expect(401);
+      await testApp.http().post(`/api/stores/${first}/heart`).expect(401);
+      await testApp.http().get('/api/user/hearts').expect(401);
     });
   });
 
-  describe('PATCH /user/account', () => {
+  describe('PATCH /api/user/account', () => {
     let token: string;
 
     beforeEach(async () => {
@@ -129,7 +129,7 @@ describe('User (e2e)', () => {
     });
 
     const update = (body: object) =>
-      testApp.http().patch('/user/account').set(auth(token)).send(body);
+      testApp.http().patch('/api/user/account').set(auth(token)).send(body);
 
     it('changes the name', async () => {
       const { body } = await update({ name: 'Janet' }).expect(200);
@@ -137,7 +137,7 @@ describe('User (e2e)', () => {
       expect(body).toMatchObject({ name: 'Janet', email: defaultUser.email });
       await testApp
         .http()
-        .get('/user/account')
+        .get('/api/user/account')
         .set(auth(token))
         .expect(200)
         .expect((res) => expect(res.body.name).toBe('Janet'));
@@ -148,12 +148,12 @@ describe('User (e2e)', () => {
 
       await testApp
         .http()
-        .post('/auth/login')
+        .post('/api/auth/login')
         .send({ email: 'janet@example.com', password: defaultUser.password })
         .expect(200);
       await testApp
         .http()
-        .post('/auth/login')
+        .post('/api/auth/login')
         .send({ email: defaultUser.email, password: defaultUser.password })
         .expect(401);
     });
@@ -195,7 +195,7 @@ describe('User (e2e)', () => {
       expect(body.message).toContain(message);
       await testApp
         .http()
-        .get('/user/account')
+        .get('/api/user/account')
         .set(auth(token))
         .expect(200)
         .expect((res) =>
@@ -207,7 +207,7 @@ describe('User (e2e)', () => {
       // The password is unchanged too.
       await testApp
         .http()
-        .post('/auth/login')
+        .post('/api/auth/login')
         .send({ email: defaultUser.email, password: defaultUser.password })
         .expect(200);
     });
@@ -215,7 +215,7 @@ describe('User (e2e)', () => {
     it('requires login', async () => {
       await testApp
         .http()
-        .patch('/user/account')
+        .patch('/api/user/account')
         .send({ name: 'X' })
         .expect(401);
     });

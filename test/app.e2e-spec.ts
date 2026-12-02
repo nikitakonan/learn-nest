@@ -18,4 +18,10 @@ describe('AppController (e2e)', () => {
   it('no longer serves the old greeting at /', () => {
     return testApp.http().get('/').expect(404);
   });
+
+  it('serves the API under /api only', async () => {
+    await testApp.http().get('/api/stores').expect(200);
+    await testApp.http().get('/stores').expect(404);
+    await testApp.http().get('/api/health').expect(404);
+  });
 });

@@ -12,7 +12,7 @@ The package manager is **pnpm**. Ignore the `npm` commands in the boilerplate RE
 
 ```bash
 pnpm install                   # also runs `prisma generate`
-pnpm start:dev                 # watch mode; Swagger UI at http://localhost:$PORT/docs
+pnpm start:dev                 # watch mode; Swagger UI at http://localhost:$PORT/api/docs
 pnpm build                     # nest build -> dist/
 pnpm lint                      # eslint --fix over src/ and test/
 pnpm lint:check                # eslint without --fix, as CI runs it
@@ -69,6 +69,7 @@ Config is loaded through `ConfigModule` (global) from `.env.development.local`, 
 
 ## Architecture
 
+- **Routes:** every controller route is under the global `/api` prefix (set in [src/configure-app.ts](src/configure-app.ts)), except `GET /health`. Controllers declare paths without it (`@Controller('stores')`), but tests and docs use the full path (`/api/stores`). The rest of the URL space belongs to the web client, served from the same domain.
 - **Modules:** `store`, `review`, `user` and `auth` are feature modules. `PrismaModule` is global, so services inject `PrismaService` without importing it. When you add a model, add it to [src/sample/index.ts](src/sample/index.ts) if the seed script needs it, and to the `TRUNCATE` in `reset()` in [test/utils/test-app.ts](test/utils/test-app.ts).
 - **Responses:** Prisma returns plain objects, so nothing is hidden automatically. Services return DTOs built by mappers ([src/store/store.mapper.ts](src/store/store.mapper.ts), [src/review/review.mapper.ts](src/review/review.mapper.ts)), and authors are loaded with `authorSelect` (`id` and `name` only). Never return a `User` row: it has the password hash and reset token.
 - **Auth is JWT-based:**

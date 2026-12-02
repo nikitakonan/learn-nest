@@ -13,7 +13,8 @@ async function bootstrap() {
     .addBearerAuth()
     .build();
   const document = SwaggerModule.createDocument(app, swaggerConfig);
-  SwaggerModule.setup('docs', app, document);
+  // At /api/docs, so it's reached the same way as the API it documents.
+  SwaggerModule.setup('docs', app, document, { useGlobalPrefix: true });
 
   const config = app.get(ConfigService);
   const port = config.get<number>('PORT', 3000);

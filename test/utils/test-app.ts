@@ -69,12 +69,12 @@ export async function registerAndLogin(
 ) {
   await testApp
     .http()
-    .post('/auth/register')
+    .post('/api/auth/register')
     .send({ ...user, passwordConfirm: user.password })
     .expect(201);
   const { body } = await testApp
     .http()
-    .post('/auth/login')
+    .post('/api/auth/login')
     .send({ email: user.email, password: user.password })
     .expect(200);
   return body as {
