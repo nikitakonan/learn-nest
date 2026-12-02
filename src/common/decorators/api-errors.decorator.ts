@@ -6,6 +6,7 @@ import {
   ApiForbiddenResponse,
   ApiInternalServerErrorResponse,
   ApiNotFoundResponse,
+  ApiPayloadTooLargeResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { ErrorResponseDto } from '../dto/error-response.dto';
@@ -21,6 +22,9 @@ export const ApiConflict = (description = 'Conflicts with existing data') =>
 
 export const ApiForbidden = (description = 'Not allowed') =>
   ApiForbiddenResponse({ description, type: ErrorResponseDto });
+
+export const ApiPayloadTooLarge = (description = 'Upload is too large') =>
+  ApiPayloadTooLargeResponse({ description, type: ErrorResponseDto });
 
 export const ApiServerError = () =>
   ApiInternalServerErrorResponse({

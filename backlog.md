@@ -49,7 +49,7 @@ Follow-ups found while porting `learn-node`. All features from the original are 
   - User `name` 1–100 characters, `email` up to 254.
   - `password` 8–72 bytes. bcrypt ignores everything after 72 bytes, so two longer passwords that share their first 72 bytes both work. Check the byte length (`Buffer.byteLength`), because non-ASCII characters take more than one byte.
   - Search `q` up to 100 characters.
-  - Photos up to 5 MB (multer `limits.fileSize`, which Nest turns into a 413), JPEG or PNG only (jimp 0.22 can't read WebP or HEIC), and at most 25 megapixels. jimp decodes the whole image into memory, so a small, highly compressed image with huge dimensions can use gigabytes. Read the dimensions from the header before decoding.
+  - Done: photos up to 5 MB (multer `limits.fileSize`, which Nest turns into a 413), JPEG or PNG only (jimp 0.22 can't read WebP or HEIC), and at most 25 megapixels. jimp decodes the whole image into memory, so a small, highly compressed image with huge dimensions can use gigabytes. Read the dimensions from the header before decoding.
 
   The tests exist in `limits.e2e-spec.ts`: a value at each limit is accepted, and one just over it is rejected without saving anything. The rejections are marked `it.fails`, except the 255-character email, which `@IsEmail()` already rejects.
 
@@ -67,7 +67,8 @@ Follow-ups found while porting `learn-node`. All features from the original are 
   Done: `PhotoService.delete()`. A new photo is also deleted when saving its store fails.
   Deleting a store, or replacing its photo through `PATCH /stores/:id`, leaves the old file in `UPLOADS_FOLDER`. Delete the old file once the database change has succeeded. If deleting the file fails, log the error and don't fail the request. The tests exist and are marked `it.fails` in `stores.e2e-spec.ts` ("deletes the store's photo" and "deletes the old photo when a new one replaces it"). "deletes the store even when its photo file is already gone" passes today and must keep passing.
 
-- [ ] **18. Reject photos jimp can't read, and name files by their real type**
+- [x] **18. Reject photos jimp can't read, and name files by their real type**
+  Done, with the photo limits of item 14: only JPEG and PNG are accepted (detected from the content), a decoding error is a 400, and `PhotoService` names the file after the type in its header.
   `FileTypeValidator` checks the file's magic bytes and accepts any `image/*` type, so two kinds of upload get past it and fail later:
   - Images that jimp can't decode return a 500: a truncated PNG (pngjs throws) or a WebP or HEIC image ("Unsupported MIME type"). Accept only the types jimp reads (JPEG and PNG, see item 14), and turn a decoding error in `PhotoService.resizeAndUpload()` into a 400.
   - `PhotoService` takes the extension from the MIME type the client declared (`file.mimetype`), not the detected one. A PNG sent as `image/x-anything` is saved as `<uuid>.x-anything`, and `ServeStaticModule` then serves it with the wrong content type. Set `overrideMimeType: true` on the validator, or take the extension from the decoded image.

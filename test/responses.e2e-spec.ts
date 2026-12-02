@@ -111,6 +111,20 @@ describe('Response format (e2e)', () => {
       ],
       ['an unknown route', 404, () => testApp.http().get('/no-such-route')],
       [
+        'a photo over 5 MB',
+        413,
+        () =>
+          postStore(
+            testApp,
+            author.token,
+            {},
+            {
+              buffer: Buffer.alloc(5 * 1024 * 1024 + 1),
+              filename: 'photo.png',
+            },
+          ),
+      ],
+      [
         'an email that is already registered',
         409,
         () =>

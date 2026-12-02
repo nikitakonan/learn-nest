@@ -250,50 +250,49 @@ describe('Stores (e2e)', () => {
         400,
       );
 
-      expect(body.message).toMatch(/^Validation failed \(.*image\/\*\)$/);
+      expect(body.message).toBe('photo must be a JPEG or PNG image');
       await expectNothingSaved(filesBefore);
     });
 
-    // Known bug, backlog #18: these return 500. Remove `.fails` with the fix.
-    it.fails.each([
+    it.each([
       [
         // Starts like a PNG, so its type is detected, but can't be decoded.
         'a truncated PNG',
         { buffer: photoPng.subarray(0, 64), filename: 'photo.png' },
+        'photo could not be read',
       ],
       [
         'a WebP image, which jimp cannot read',
         { buffer: webp, filename: 'photo.webp' },
+        'photo must be a JPEG or PNG image',
       ],
-    ])('rejects %s with 400 and saves nothing', async (_, photo) => {
+    ])('rejects %s with 400 and saves nothing', async (_, photo, message) => {
       const filesBefore = await readdir(uploads());
 
-      await postStore(testApp, author.token, {}, photo).expect(400);
+      const { body } = await postStore(testApp, author.token, {}, photo).expect(
+        400,
+      );
 
+      expect(body.message).toBe(message);
       await expectNothingSaved(filesBefore);
     });
 
-    // Known bug, backlog #18: the file is named after the declared type
-    // (.x-anything). Remove `.fails` with the fix.
-    it.fails(
-      'saves a PNG as .png whatever type the client declares',
-      async () => {
-        const { body } = await postStore(
-          testApp,
-          author.token,
-          {},
-          {
-            buffer: photoPng,
-            filename: 'photo',
-            contentType: 'image/x-anything',
-          },
-        ).expect(201);
+    it('saves a PNG as .png whatever type the client declares', async () => {
+      const { body } = await postStore(
+        testApp,
+        author.token,
+        {},
+        {
+          buffer: photoPng,
+          filename: 'photo',
+          contentType: 'image/x-anything',
+        },
+      ).expect(201);
 
-        expect(body.photo).toMatch(/\.png$/);
-        const photo = await jimp.read(join(uploads(), body.photo));
-        expect(photo.getMIME()).toBe(jimp.MIME_PNG);
-      },
-    );
+      expect(body.photo).toMatch(/\.png$/);
+      const photo = await jimp.read(join(uploads(), body.photo));
+      expect(photo.getMIME()).toBe(jimp.MIME_PNG);
+    });
 
     it.each([
       ['lat out of range', { lat: 91 }],

@@ -221,40 +221,34 @@ describe('Limits (e2e)', () => {
       await postStore(testApp, author.token, {}, photo(buffer)).expect(201);
     });
 
-    it.fails(
-      'rejects a photo over 5 MB with 413 and saves nothing',
-      async () => {
-        const filesBefore = await readdir(uploads());
+    it('rejects a photo over 5 MB with 413 and saves nothing', async () => {
+      const filesBefore = await readdir(uploads());
 
-        await postStore(
-          testApp,
-          author.token,
-          {},
-          photo(pngOfSize(5 * MB + 1)),
-        ).expect(413);
+      await postStore(
+        testApp,
+        author.token,
+        {},
+        photo(pngOfSize(5 * MB + 1)),
+      ).expect(413);
 
-        await expectNoStoreSaved(filesBefore);
-      },
-    );
+      await expectNoStoreSaved(filesBefore);
+    });
 
-    it.fails(
-      'rejects a new photo over 5 MB on PATCH and keeps the old one',
-      async () => {
-        const store = await createStore(testApp, author.token);
-        const filesBefore = await readdir(uploads());
+    it('rejects a new photo over 5 MB on PATCH and keeps the old one', async () => {
+      const store = await createStore(testApp, author.token);
+      const filesBefore = await readdir(uploads());
 
-        await testApp
-          .http()
-          .patch(`/stores/${store.id}`)
-          .set(auth(author.token))
-          .attach('photo', pngOfSize(5 * MB + 1), 'photo.png')
-          .expect(413);
+      await testApp
+        .http()
+        .patch(`/stores/${store.id}`)
+        .set(auth(author.token))
+        .attach('photo', pngOfSize(5 * MB + 1), 'photo.png')
+        .expect(413);
 
-        await expect(readdir(uploads())).resolves.toEqual(filesBefore);
-        const { body } = await testApp.http().get(`/stores/${store.id}`);
-        expect(body.photo).toBe(store.photo);
-      },
-    );
+      await expect(readdir(uploads())).resolves.toEqual(filesBefore);
+      const { body } = await testApp.http().get(`/stores/${store.id}`);
+      expect(body.photo).toBe(store.photo);
+    });
 
     // jimp decodes the whole image into memory, 4 bytes per pixel.
     it('accepts a photo of 25 megapixels', async () => {
@@ -266,25 +260,21 @@ describe('Limits (e2e)', () => {
       ).expect(201);
     }, 60_000);
 
-    it.fails(
-      'rejects a photo over 25 megapixels, however small the file',
-      async () => {
-        const buffer = blankPng(5001, 5000);
-        expect(buffer.length).toBeLessThan(MB);
-        const filesBefore = await readdir(uploads());
+    it('rejects a photo over 25 megapixels, however small the file', async () => {
+      const buffer = blankPng(5001, 5000);
+      expect(buffer.length).toBeLessThan(MB);
+      const filesBefore = await readdir(uploads());
 
-        await postStore(testApp, author.token, {}, photo(buffer)).expect(400);
+      await postStore(testApp, author.token, {}, photo(buffer)).expect(400);
 
-        await expectNoStoreSaved(filesBefore);
-      },
-      60_000,
-    );
+      await expectNoStoreSaved(filesBefore);
+    }, 60_000);
 
-    it.fails.each([
+    it.each([
       ['GIF', jimp.MIME_GIF, 'photo.gif'],
       ['BMP', jimp.MIME_BMP, 'photo.bmp'],
     ])(
-      'rejects a %s image, which jimp reads but item 14 excludes',
+      'rejects a %s image, which jimp reads but only JPEG and PNG are allowed',
       async (_, mime, filename) => {
         const buffer = await new jimp(10, 10, 0xff0000ff).getBufferAsync(mime);
         const filesBefore = await readdir(uploads());

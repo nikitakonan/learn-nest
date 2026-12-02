@@ -36,11 +36,37 @@ import {
   ApiBadRequest,
   ApiForbidden,
   ApiNotFound,
+  ApiPayloadTooLarge,
   ApiServerError,
 } from '../common/decorators/api-errors.decorator';
-import { PhotoService } from './photo.service';
+import {
+  PHOTO_MAX_BYTES,
+  PHOTO_TYPE_MESSAGE,
+  PHOTO_TYPES,
+  PhotoService,
+} from './photo.service';
 import { UserService } from '../user/user.service';
 import { HeartsDto } from '../user/dto/hearts.dto';
+
+/** Reads the `photo` field, rejecting files over PHOTO_MAX_BYTES with 413. */
+const photoInterceptor = () =>
+  FileInterceptor('photo', { limits: { fileSize: PHOTO_MAX_BYTES } });
+
+/**
+ * Accepts only JPEG and PNG, detected from the content. The file's mimetype is
+ * replaced by the detected one, so the client's claim is never used.
+ */
+const photoPipe = (fileIsRequired: boolean) =>
+  new ParseFilePipe({
+    fileIsRequired,
+    validators: [
+      new FileTypeValidator({
+        fileType: PHOTO_TYPES,
+        overrideMimeType: true,
+        errorMessage: PHOTO_TYPE_MESSAGE,
+      }),
+    ],
+  });
 
 @ApiTags('stores')
 @ApiServerError()
@@ -55,7 +81,10 @@ export class StoreController {
   @Post()
   @UseGuards(JwtAuthGuard)
   @ApiAuth()
-  @ApiBadRequest('Validation failed, or photo is missing or not an image')
+  @ApiBadRequest(
+    'Validation failed, or photo is missing, not a readable JPEG or PNG, or over 25 megapixels',
+  )
+  @ApiPayloadTooLarge('photo is over 5 MB')
   @ApiConsumes('multipart/form-data')
   @ApiBody({
     schema: {
@@ -76,19 +105,11 @@ export class StoreController {
       },
     },
   })
-  @UseInterceptors(
-    FileInterceptor('photo', {
-      // storage: memoryStorage(),
-    }),
-  )
+  @UseInterceptors(photoInterceptor())
   async create(
     @Body() createStoreDto: CreateStoreDto,
     @Req() req: Request,
-    @UploadedFile(
-      new ParseFilePipe({
-        validators: [new FileTypeValidator({ fileType: 'image/*' })],
-      }),
-    )
+    @UploadedFile(photoPipe(true))
     file: Express.Multer.File,
   ) {
     const photo = await this.photoService.resizeAndUpload(file);
@@ -179,8 +200,9 @@ export class StoreController {
   @UseGuards(JwtAuthGuard)
   @ApiAuth()
   @ApiBadRequest(
-    'id is not a valid UUID, validation failed, or photo is not an image',
+    'id is not a valid UUID, validation failed, or photo is not a readable JPEG or PNG, or over 25 megapixels',
   )
+  @ApiPayloadTooLarge('photo is over 5 MB')
   @ApiForbidden('Only the author can update the store')
   @ApiNotFound('Store not found')
   @ApiConsumes('multipart/form-data', 'application/json')
@@ -202,16 +224,11 @@ export class StoreController {
       },
     },
   })
-  @UseInterceptors(FileInterceptor('photo'))
+  @UseInterceptors(photoInterceptor())
   async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() updateStoreDto: UpdateStoreDto,
-    @UploadedFile(
-      new ParseFilePipe({
-        fileIsRequired: false,
-        validators: [new FileTypeValidator({ fileType: 'image/*' })],
-      }),
-    )
+    @UploadedFile(photoPipe(false))
     file: Express.Multer.File | undefined,
     @Req() req: Request,
   ) {

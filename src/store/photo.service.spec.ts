@@ -1,4 +1,4 @@
-import { Logger } from '@nestjs/common';
+import { BadRequestException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import jimp from 'jimp';
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
@@ -15,6 +15,17 @@ const imageFile = async (
     mimetype,
     buffer: await new jimp(width, height, 0xff0000ff).getBufferAsync(mimetype),
   }) as Express.Multer.File;
+
+/** The start of a PNG, up to the size in its IHDR chunk. */
+const pngHeader = (width: number, height: number) => {
+  const buffer = Buffer.alloc(24);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(buffer);
+  buffer.writeUInt32BE(13, 8);
+  buffer.write('IHDR', 12, 'latin1');
+  buffer.writeUInt32BE(width, 16);
+  buffer.writeUInt32BE(height, 20);
+  return buffer;
+};
 
 describe('PhotoService', () => {
   let uploads: string;
@@ -52,15 +63,21 @@ describe('PhotoService', () => {
     expect(saved.getHeight()).toBe(200);
   });
 
-  it('names the file with a UUID and the extension from its MIME type', async () => {
-    const name = await service.resizeAndUpload(
-      await imageFile(10, 10, jimp.MIME_JPEG),
-    );
+  it('names the file with a UUID and the extension of its real type', async () => {
+    const file = await imageFile(10, 10, jimp.MIME_JPEG);
+
+    const name = await service.resizeAndUpload({
+      ...file,
+      mimetype: 'image/png',
+    });
 
     expect(name).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}\.jpeg$/,
     );
     await expect(readdir(uploads)).resolves.toEqual([name]);
+    expect((await jimp.read(join(uploads, name))).getMIME()).toBe(
+      jimp.MIME_JPEG,
+    );
   });
 
   it('gives each upload a different name', async () => {
@@ -113,13 +130,38 @@ describe('PhotoService', () => {
     });
   });
 
-  it('rejects a file that is not an image', async () => {
-    await expect(
-      service.resizeAndUpload({
-        mimetype: 'image/png',
-        buffer: Buffer.from('not an image'),
-      } as Express.Multer.File),
-    ).rejects.toThrow();
-    await expect(readdir(uploads)).resolves.toEqual([]);
-  });
+  it.each([
+    [
+      'a file that is not an image',
+      async () => Buffer.from('not an image'),
+      'photo must be a JPEG or PNG image',
+    ],
+    [
+      'a GIF',
+      () => new jimp(10, 10, 0xff0000ff).getBufferAsync(jimp.MIME_GIF),
+      'photo must be a JPEG or PNG image',
+    ],
+    [
+      'a truncated PNG',
+      async () => (await imageFile(100, 100)).buffer.subarray(0, 64),
+      'photo could not be read',
+    ],
+    [
+      // Only the header: the size check must come before decoding.
+      'a PNG over 25 megapixels',
+      async () => pngHeader(5001, 5000),
+      'photo must have at most 25 megapixels',
+    ],
+  ])(
+    'rejects %s with BadRequestException and writes nothing',
+    async (_, buffer, message) => {
+      await expect(
+        service.resizeAndUpload({
+          mimetype: 'image/png',
+          buffer: await buffer(),
+        } as Express.Multer.File),
+      ).rejects.toThrow(new BadRequestException(message));
+      await expect(readdir(uploads)).resolves.toEqual([]);
+    },
+  );
 });
