@@ -17,8 +17,10 @@ type Role = (typeof roles)[number];
 
 /**
  * Who may call each protected route. `author` created the store the route acts
- * on; `otherUser` is logged in but didn't. There are no other roles: anyone
- * logged in may create stores, heart them and review them, including their own.
+ * on; `otherUser` is logged in but didn't, and wrote the review the review
+ * routes act on. There are no other roles: anyone logged in may create stores,
+ * heart them and review them, including their own, but only a review's author
+ * may change it.
  */
 const permissions: [
   route: string,
@@ -34,23 +36,13 @@ const permissions: [
   ['GET /user/account', 401, 200, 200],
   ['PATCH /user/account', 401, 200, 200],
   ['GET /user/hearts', 401, 200, 200],
-];
-
-/**
- * Routes that don't exist yet (backlog #12). `otherUser` wrote the review they
- * act on, so the store's author may not change it. Move these rows into
- * `permissions` with the fix.
- */
-const pendingPermissions: typeof permissions = [
   ['PATCH /stores/:id/reviews/:reviewId', 401, 200, 403],
   ['DELETE /stores/:id/reviews/:reviewId', 401, 200, 403],
 ];
 
-const toCases = (table: typeof permissions) =>
-  table.flatMap(([route, ...statuses]) =>
-    roles.map((role, i) => [route, role, statuses[i]] as const),
-  );
-const permissionCases = toCases(permissions);
+const permissionCases = permissions.flatMap(([route, ...statuses]) =>
+  roles.map((role, i) => [route, role, statuses[i]] as const),
+);
 
 describe('Access control (e2e)', () => {
   let testApp: TestApp;
@@ -142,21 +134,6 @@ describe('Access control (e2e)', () => {
 
   describe('protected routes', () => {
     it.each(permissionCases)(
-      '%s as %s returns %i',
-      async (route, role, status) => {
-        const before = await state();
-
-        await send(route, tokens[role]).expect(status);
-
-        if (status >= 400) {
-          expect(await state()).toEqual(before);
-        }
-      },
-    );
-
-    // Known gap, backlog #12: these routes return 404 for everyone. Remove
-    // `.fails` with the fix.
-    it.fails.each(toCases(pendingPermissions))(
       '%s as %s returns %i',
       async (route, role, status) => {
         const before = await state();

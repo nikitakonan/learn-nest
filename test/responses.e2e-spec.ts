@@ -148,11 +148,14 @@ describe('Response format (e2e)', () => {
   });
 
   describe('secret user fields', () => {
+    let reviewId: string;
+
     beforeEach(async () => {
       for (const rating of [4, 5]) {
-        await postReview(testApp, otherUser.token, storeId, { rating }).expect(
-          201,
-        );
+        const { body } = await postReview(testApp, otherUser.token, storeId, {
+          rating,
+        }).expect(201);
+        reviewId = body.id;
       }
       await testApp
         .http()
@@ -205,6 +208,15 @@ describe('Response format (e2e)', () => {
       [
         'POST /stores/:id/reviews',
         () => postReview(testApp, otherUser.token, storeId),
+      ],
+      [
+        'PATCH /stores/:id/reviews/:reviewId',
+        () =>
+          testApp
+            .http()
+            .patch(`/stores/${storeId}/reviews/${reviewId}`)
+            .set(auth(otherUser.token))
+            .send({ rating: 3 }),
       ],
       [
         'PATCH /user/account',
@@ -260,6 +272,15 @@ describe('Response format (e2e)', () => {
       [
         'POST /stores/:id/reviews',
         () => postReview(testApp, otherUser.token, storeId),
+      ],
+      [
+        'PATCH /stores/:id/reviews/:reviewId',
+        () =>
+          testApp
+            .http()
+            .patch(`/stores/${storeId}/reviews/${reviewId}`)
+            .set(auth(otherUser.token))
+            .send({ rating: 3 }),
       ],
     ])("%s hides the authors' emails", async (_, send) => {
       const { body } = await send().expect((res) => {

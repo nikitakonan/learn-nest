@@ -34,9 +34,9 @@ Follow-ups found while porting `learn-node`. All features from the original are 
   Done: `PageQueryDto` validates `page`.
   `GET /stores?page=abc` returns page 1 with 200, although Swagger documents a 400. The global `ValidationPipe` (`transform: true`) converts `'abc'` to `NaN`, and `DefaultValuePipe` then treats `NaN` as missing and substitutes 1. Put the paging parameter in a query DTO (`@Type(() => Number)`, `@IsInt()`, `@Min(1)`, default 1) instead of `DefaultValuePipe` + `ParseIntPipe`. The test exists and is marked `it.fails` in `stores.e2e-spec.ts` ("rejects page=abc / page=2abc with 400"). `page=1.5` already returns 400, but the message ("numeric string is expected") doesn't name the parameter.
 
-- [ ] **12. Let review authors edit and delete their reviews**
+- [x] **12. Let review authors edit and delete their reviews**
+  Done: `PATCH` and `DELETE /stores/:storeId/reviews/:id`.
   Reviews can only be created today (`POST /stores/:storeId/reviews`). Add `PATCH /stores/:storeId/reviews/:id` (partial `text` and/or `rating`, same validation as `CreateReviewDto`) and `DELETE /stores/:storeId/reviews/:id`, both behind `JwtAuthGuard` and allowed only for the review's author (403 for anyone else, including the store's author; 404 if the review doesn't exist or belongs to another store). Users may post several reviews of the same store, and store authors may review their own stores, so neither is restricted. Write the e2e tests first: author edits and deletes, other user gets 403 with the review unchanged, anonymous gets 401, wrong store id gets 404, and `/stores/top` averages change after an edit or delete.
-  The tests exist and are marked `it.fails`: "editing and deleting" in `reviews.e2e-spec.ts`, and `pendingPermissions` in `access.e2e-spec.ts`. With the fix, move those rows into `permissions`.
 
 - [x] **13. Create missing tags, matching names case-insensitively**
   Done: `Tag.name` is a unique `citext` column, and `StoreService.findOrCreateTags()` inserts with `ON CONFLICT DO NOTHING` and reads the tags back. Existing databases need the one-time `ALTER` in the README.
