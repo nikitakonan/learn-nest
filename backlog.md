@@ -23,9 +23,10 @@ Follow-ups found while porting `learn-node`. All features from the original are 
 - [ ] **5. Make hearting safe against double requests**
   If two `POST /stores/:id/heart` requests for the same store arrive at the same moment, both can see "not hearted" and try to add it. The second then fails with a 500 on the `user_hearts_store` primary key. In `UserService.toggleHeart()`, insert with `ON CONFLICT DO NOTHING`, or catch the unique violation (`isUniqueViolation`) and treat the store as hearted.
 
-- [ ] **9. Generate store slugs that can't collide**
+- [x] **9. Generate store slugs that can't collide**
+  Done: `generateSlug()` takes the highest number + 1, and `saveWithUniqueSlug()` retries up to 3 times on a unique violation.
   `StoreService.generateSlug()` counts the stores whose slug contains the new one (`LIKE %slug%`) and appends count + 1. That number can already be taken: if `coffee-corner` and `coffee-corner-2` exist and `coffee-corner` is deleted, the next "Coffee Corner" gets `coffee-corner-2` again and the save fails with a 500 on the unique `slug` constraint. The substring match also counts unrelated slugs (`tea` matches `green-tea-house`). Match only `slug` and `slug-<n>` and use the highest `n` + 1, and retry on a unique violation (`isUniqueViolation`) to cover concurrent creates.
-  The tests exist and are marked `it.fails` in `stores.e2e-spec.ts` ("does not reuse a number that is still taken after a delete" and "ignores other slugs that merely contain the new one"). The concurrent case has no test, because a race that only sometimes happens can't be marked `it.fails` reliably.
+  The tests exist and are marked `it.fails` in `stores.e2e-spec.ts` ("does not reuse a number that is still taken after a delete" and "ignores other slugs that merely contain the new one"). The concurrent case is covered by unit tests of the retry, and by an e2e test that creates three stores with the same name at once (which may or may not race).
 
 ## API behaviour
 

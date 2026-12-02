@@ -5,12 +5,20 @@ import {
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { QueryFailedError } from 'typeorm';
 import { User } from '../user/entities/user.entity';
 import { CreateStoreDto } from './dto/create-store.dto';
 import { Store } from './entities/store.entity';
 import { Tag } from './entities/tag.entity';
 import { PhotoService } from './photo.service';
 import { StoreService } from './store.service';
+
+const uniqueViolation = () =>
+  new QueryFailedError(
+    'INSERT ...',
+    [],
+    Object.assign(new Error('duplicate key'), { code: '23505' }),
+  );
 
 /**
  * A fake TypeORM query builder: every builder method returns the builder, and
@@ -140,6 +148,68 @@ describe('StoreService', () => {
       const store = await service.create(createDto, author);
 
       expect(store.slug).toBe('coffee-corner-3');
+    });
+
+    it.each([
+      [
+        'one more than the highest number, even with gaps',
+        ['coffee-corner-2', 'coffee-corner-7'],
+        'coffee-corner-8',
+      ],
+      ['the base slug when nothing uses it', [], 'coffee-corner'],
+      [
+        'the base slug when only longer slugs match',
+        ['coffee-corner-shop', 'coffee-corner-2b', 'coffee-corner-02'],
+        'coffee-corner',
+      ],
+    ])('numbers the slug as %s', async (_, taken, expected) => {
+      storeRepo.findBy.mockResolvedValue(
+        taken.map((slug) => makeStore({ slug })),
+      );
+
+      const store = await service.create(createDto, author);
+
+      expect(store.slug).toBe(expected);
+    });
+
+    it('looks up only the slug itself and slug-<suffix>', async () => {
+      await service.create(createDto, author);
+
+      const [exact, numbered] = storeRepo.findBy.mock.calls[0][0];
+      expect(exact).toEqual({ slug: 'coffee-corner' });
+      expect(numbered.slug.type).toBe('like');
+      expect(numbered.slug.value).toBe('coffee-corner-%');
+    });
+
+    it('chooses the slug again when another request took it', async () => {
+      storeRepo.findBy
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([makeStore({ slug: 'coffee-corner' })]);
+      storeRepo.save
+        .mockRejectedValueOnce(uniqueViolation())
+        .mockImplementation(async (store) => store);
+
+      const store = await service.create(createDto, author);
+
+      expect(store.slug).toBe('coffee-corner-2');
+      expect(storeRepo.save).toHaveBeenCalledTimes(2);
+    });
+
+    it('gives up after three unique violations', async () => {
+      const error = uniqueViolation();
+      storeRepo.save.mockRejectedValue(error);
+
+      await expect(service.create(createDto, author)).rejects.toBe(error);
+      expect(storeRepo.save).toHaveBeenCalledTimes(3);
+    });
+
+    it('does not retry other errors', async () => {
+      storeRepo.save.mockRejectedValue(new Error('db down'));
+
+      await expect(service.create(createDto, author)).rejects.toThrow(
+        'db down',
+      );
+      expect(storeRepo.save).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -413,9 +483,10 @@ describe('StoreService', () => {
       );
 
       expect(store).toMatchObject({ name: 'Tea Time', slug: 'tea-time' });
-      const where = storeRepo.findBy.mock.calls[0][0];
-      expect(where.id.type).toBe('not');
-      expect(where.id.value).toBe('store-1');
+      for (const where of storeRepo.findBy.mock.calls[0][0]) {
+        expect(where.id.type).toBe('not');
+        expect(where.id.value).toBe('store-1');
+      }
     });
 
     it('keeps the slug when the name is unchanged', async () => {

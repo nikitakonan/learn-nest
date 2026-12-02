@@ -18,6 +18,7 @@ import { PhotoService } from './photo.service';
 import { TopStoreDto } from './dto/top-store.dto';
 import { TagCountDto, TagsPageDto } from './dto/tags-page.dto';
 import { Review } from '../review/entities/review.entity';
+import { isUniqueViolation } from '../common/database/is-unique-violation';
 
 @Injectable()
 export class StoreService {
@@ -46,22 +47,53 @@ export class StoreService {
     store.tags = await this.findTags(createStoreDto.tags);
     store.slug = await this.generateSlug(createStoreDto.name);
 
-    return await this.storeRepository.save(store);
+    return this.saveWithUniqueSlug(store);
   }
 
   private findTags(names: string[]): Promise<Tag[]> {
     return this.tagRepository.findBy({ name: In(names) });
   }
 
+  /**
+   * The slug for `name`, numbered if other stores use it: `coffee-corner`, then
+   * `coffee-corner-2`, `coffee-corner-3`... One more than the highest number in
+   * use, so a number freed by a deleted store isn't handed out while a higher
+   * one is still taken.
+   */
   private async generateSlug(name: string, excludeId?: string) {
-    const generatedSlug = slug(name);
-    const storesWithSlug = await this.storeRepository.findBy({
-      slug: Like(`%${generatedSlug}%`),
-      ...(excludeId && { id: Not(excludeId) }),
-    });
-    return storesWithSlug.length
-      ? `${generatedSlug}-${storesWithSlug.length + 1}`
-      : generatedSlug;
+    const base = slug(name);
+    const notThisStore = excludeId ? { id: Not(excludeId) } : {};
+    const escaped = base.replace(/[\\%_]/g, '\\$&');
+    const stores = await this.storeRepository.findBy([
+      { slug: base, ...notThisStore },
+      { slug: Like(`${escaped}-%`), ...notThisStore },
+    ]);
+
+    // `coffee-corner` counts as number 1; `coffee-corner-shop` doesn't count.
+    const numbers = stores
+      .map((store) =>
+        store.slug === base ? '1' : store.slug.slice(base.length + 1),
+      )
+      .filter((suffix) => /^[1-9][0-9]*$/.test(suffix))
+      .map(Number);
+    return numbers.length ? `${base}-${Math.max(...numbers) + 1}` : base;
+  }
+
+  /**
+   * Saves the store, choosing its slug again if another request took it in the
+   * meantime (the slug column is unique).
+   */
+  private async saveWithUniqueSlug(store: Store, attempts = 3): Promise<Store> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.storeRepository.save(store);
+      } catch (error) {
+        if (!isUniqueViolation(error) || attempt >= attempts) {
+          throw error;
+        }
+        store.slug = await this.generateSlug(store.name, store.id);
+      }
+    }
   }
 
   async findAll(page = 1): Promise<PageStoresDto> {
@@ -275,7 +307,7 @@ export class StoreService {
 
     let saved: Store;
     try {
-      saved = await this.storeRepository.save(store);
+      saved = await this.saveWithUniqueSlug(store);
     } catch (error) {
       await this.photoService.delete(photo);
       throw error;

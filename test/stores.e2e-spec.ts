@@ -163,46 +163,48 @@ describe('Stores (e2e)', () => {
         expect(second.slug).toBe('coffee-corner-2');
       });
 
-      // Known bug, backlog #9: the count of matching slugs is 1 again, so the
-      // new store gets coffee-corner-2 and the save fails with 500. Remove
-      // `.fails` with the fix.
-      it.fails(
-        'does not reuse a number that is still taken after a delete',
-        async () => {
-          const first = await createStore(testApp, author.token);
-          const second = await createStore(testApp, author.token);
-          expect(second.slug).toBe('coffee-corner-2');
-          await testApp
-            .http()
-            .delete(`/stores/${first.id}`)
-            .set(auth(author.token))
-            .expect(200);
+      it('does not reuse a number that is still taken after a delete', async () => {
+        const first = await createStore(testApp, author.token);
+        const second = await createStore(testApp, author.token);
+        expect(second.slug).toBe('coffee-corner-2');
+        await testApp
+          .http()
+          .delete(`/stores/${first.id}`)
+          .set(auth(author.token))
+          .expect(200);
 
-          const third = await createStore(testApp, author.token);
+        const third = await createStore(testApp, author.token);
 
-          expect(third.slug).not.toBe('coffee-corner-2');
-          const { body } = await testApp
-            .http()
-            .get(`/stores/slug/${third.slug}`)
-            .expect(200);
-          expect(body.id).toBe(third.id);
-        },
-      );
+        expect(third.slug).not.toBe('coffee-corner-2');
+        const { body } = await testApp
+          .http()
+          .get(`/stores/slug/${third.slug}`)
+          .expect(200);
+        expect(body.id).toBe(third.id);
+      });
 
-      // Known bug, backlog #9: `tea` matches `green-tea-house` as a substring,
-      // so the store gets tea-2. Remove `.fails` with the fix.
-      it.fails(
-        'ignores other slugs that merely contain the new one',
-        async () => {
-          await createStore(testApp, author.token, { name: 'Green Tea House' });
+      it('ignores other slugs that merely contain the new one', async () => {
+        await createStore(testApp, author.token, { name: 'Green Tea House' });
 
-          const store = await createStore(testApp, author.token, {
-            name: 'Tea',
-          });
+        const store = await createStore(testApp, author.token, {
+          name: 'Tea',
+        });
 
-          expect(store.slug).toBe('tea');
-        },
-      );
+        expect(store.slug).toBe('tea');
+      });
+
+      it('gives stores with the same name created at once different slugs', async () => {
+        const responses = await Promise.all(
+          [1, 2, 3].map(() => postStore(testApp, author.token)),
+        );
+
+        expect(responses.map((res) => res.status)).toEqual([201, 201, 201]);
+        expect(responses.map((res) => res.body.slug).sort()).toEqual([
+          'coffee-corner',
+          'coffee-corner-2',
+          'coffee-corner-3',
+        ]);
+      });
     });
 
     it('requires login', async () => {
