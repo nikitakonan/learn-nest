@@ -1,11 +1,11 @@
 # learn-nest
 
-A REST API for a store directory with user reviews, built with [NestJS](https://nestjs.com/) 10, TypeORM and PostgreSQL. It's a NestJS rewrite of the earlier Express/MongoDB project `learn-node`.
+A REST API for a store directory with user reviews, built with [NestJS](https://nestjs.com/) 10, Prisma and PostgreSQL. It's a NestJS rewrite of the earlier Express/MongoDB project `learn-node`.
 
 ## Tech stack
 
 - NestJS 10 and TypeScript
-- PostgreSQL with PostGIS, through TypeORM
+- PostgreSQL with PostGIS, through [Prisma](https://www.prisma.io/) 7, with migrations
 - Passport authentication: local (email and password) for login, then JWT bearer tokens
 - `class-validator` for request validation
 - Swagger (OpenAPI) documentation through `@nestjs/swagger`
@@ -15,47 +15,36 @@ A REST API for a store directory with user reviews, built with [NestJS](https://
 
 - Node.js 24.9 or later. The app itself runs on Node 20.19+, but Jest needs 24.9+ to load the ESM-only Nest 12 packages, and the Nest CLI's generators (`nest generate`) need 24.15+
 - [pnpm](https://pnpm.io/)
-- A running PostgreSQL instance with the [PostGIS](https://postgis.net/) extension available (see below). The TypeORM config doesn't pass a password, so the database user must be able to connect without one (for example, through `trust` auth locally).
+- A running PostgreSQL instance with the [PostGIS](https://postgis.net/) extension available (see below).
 
 ### Required PostgreSQL extensions
 
 | Extension | Used for |
 | --------- | -------- |
-| `postgis` | Store coordinates (`geography(Point, 4326)` column with a spatial index) and the `GET /stores/near` distance search |
-| `uuid-ossp` | `uuid_generate_v4()`, the default for every UUID primary key |
+| `postgis` | Store coordinates (a `geography(Point, 4326)` column with a spatial index) and the `GET /stores/near` distance search |
 | `citext` | Tag names, which match and are unique regardless of case |
 
-`uuid-ossp` and `citext` ship with PostgreSQL. PostGIS is a separate package: install it on the database server (for example `brew install postgis`, the `postgresql-16-postgis-3` apt package, or the [`postgis/postgis`](https://hub.docker.com/r/postgis/postgis) Docker image instead of `postgres`).
+`citext` ships with PostgreSQL. PostGIS is a separate package: install it on the database server (for example `brew install postgis`, the `postgresql-16-postgis-3` apt package, or the [`postgis/postgis`](https://hub.docker.com/r/postgis/postgis) Docker image instead of `postgres`).
 
-On startup TypeORM runs `CREATE EXTENSION IF NOT EXISTS` for each. That only works if the extension is installed on the server and the database user may create extensions. Otherwise TypeORM logs a warning and queries on store coordinates fail, so create them once as a superuser:
+The first migration runs `CREATE EXTENSION IF NOT EXISTS` for both. That needs a superuser, or a user allowed to create them. If it fails, create them once as a superuser and run the migrations again:
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS postgis;
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS citext;
 ```
-
-A database created before tag names became `citext` needs a one-time change, because `synchronize` can't convert a column that has rows. Without it the app fails to start with `column "name" of relation "tag" contains null values`, and no data is changed. If two tags differ only in case, merge them first, because the unique constraint added afterwards would fail:
-
-```sql
-CREATE EXTENSION IF NOT EXISTS citext;
-ALTER TABLE tag ALTER COLUMN name TYPE citext;
-```
-
-Where `synchronize` is off, also add the constraint: `ALTER TABLE tag ADD CONSTRAINT tag_name_unique UNIQUE (name);`.
 
 For example, with Docker:
 
 ```bash
 docker run -d --name learn-nest-db -p 5432:5432 \
-  -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=learn_nest \
+  -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=learn_nest \
   postgis/postgis:16-3.4
 ```
 
 ## Setup
 
 ```bash
-pnpm install
+pnpm install        # also generates the Prisma Client into src/generated/prisma
 ```
 
 Create a `.env.development.local` file in the project root. The app also falls back to `.env`.
@@ -64,10 +53,9 @@ Create a `.env.development.local` file in the project root. The app also falls b
 NODE_ENV=development
 PORT=3000
 
-DATABASE_HOST=localhost
-DATABASE_PORT=5432
-DATABASE_USER=postgres
-DATABASE_NAME=learn_nest
+# postgresql://USER:PASSWORD@HOST:PORT/DATABASE. Add ?sslmode=require for a
+# database that requires TLS, as most managed databases do.
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/learn_nest
 
 JWT_SECRET=change-me
 JWT_EXPIRES_IN=1d
@@ -88,9 +76,21 @@ MAIL_FROM="Learn Nest <noreply@example.com>"
 PASSWORD_RESET_URL=http://localhost:3000/auth/reset
 ```
 
-When `NODE_ENV=development`, TypeORM synchronizes the database schema with the entities on startup. The project has no migrations.
+### Database schema and migrations
 
-If your database was created before store coordinates moved to PostGIS, synchronization replaces the old `point` column with a `geography` column and the existing coordinates are lost. Run the seed script again to restore the sample data.
+The schema is defined in [prisma/schema.prisma](prisma/schema.prisma), and the SQL migrations that create it are in [prisma/migrations](prisma/migrations). Create the tables with:
+
+```bash
+pnpm db:migrate     # prisma migrate dev: applies the migrations to the development database
+```
+
+To change the schema, edit `schema.prisma` and run `pnpm db:migrate --name <what-changed>`. That writes a new migration, applies it and regenerates the client. Commit the migration with the change. Check the generated SQL before committing it, because some changes (renames, new required columns) need editing by hand to keep the data.
+
+In production, apply migrations with `pnpm db:deploy` (`prisma migrate deploy`) before starting the new version. It only runs migrations that haven't been applied yet, and never resets the database.
+
+`store.coordinates` is a PostGIS column that Postgres generates from `lat` and `lng`, so the app only reads and writes those two numbers. Prisma can't read the column itself; the spatial queries use raw SQL.
+
+A database created by the TypeORM version of this app (before migrations) can't be migrated in place: `pnpm db:migrate` reports drift and offers to reset it. That deletes all data, so run the seed script afterwards.
 
 ### Seed data
 
@@ -99,7 +99,7 @@ pnpm build
 pnpm sample
 ```
 
-This **drops all data** and fills the database with the sample tags, users, stores and reviews from `src/sample/`.
+This **deletes all data** and fills the database with the sample tags, users, stores and reviews from `src/sample/`.
 
 ## Running
 

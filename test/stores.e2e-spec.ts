@@ -1,8 +1,6 @@
 import jimp from 'jimp';
 import { readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Review } from '../src/review/entities/review.entity';
-import { Tag } from '../src/store/entities/tag.entity';
 import {
   auth,
   createStore,
@@ -82,11 +80,8 @@ describe('Stores (e2e)', () => {
         body.tags.map((tag) => tag.name).sort();
       /** The tags whose names match `name`, ignoring case. */
       const tagsNamed = (name: string) =>
-        testApp.dataSource
-          .getRepository(Tag)
-          .createQueryBuilder('tag')
-          .where('lower(tag.name) = lower(:name)', { name })
-          .getMany();
+        testApp.prisma.$queryRaw<{ name: string }[]>`
+          SELECT name FROM tag WHERE lower(name) = lower(${name})`;
 
       it('creates tags that do not exist yet', async () => {
         const { body } = await postStore(testApp, author.token, {
@@ -565,9 +560,7 @@ describe('Stores (e2e)', () => {
         .set(auth(otherUser.token))
         .expect(200);
       expect(hearts.body).toEqual([]);
-      await expect(
-        testApp.dataSource.getRepository(Review).count(),
-      ).resolves.toBe(0);
+      await expect(testApp.prisma.review.count()).resolves.toBe(0);
     });
 
     it("deletes the store's photo", async () => {

@@ -5,18 +5,19 @@ import { Test } from '@nestjs/testing';
 import * as bcrypt from 'bcrypt';
 import type { Mocked } from 'vitest';
 import { MailService } from '../mail/mail.service';
-import { User } from '../user/entities/user.entity';
+import type { User } from '../generated/prisma/client';
 import { UserService } from '../user/user.service';
 import { AuthService, hashResetToken } from './auth.service';
 
-const makeUser = (overrides: Partial<User> = {}): User =>
-  Object.assign(new User(), {
-    id: 'user-1',
-    email: 'jane@example.com',
-    name: 'Jane',
-    password: 'unused',
-    ...overrides,
-  });
+const makeUser = (overrides: Partial<User> = {}): User => ({
+  id: 'user-1',
+  email: 'jane@example.com',
+  name: 'Jane',
+  password: 'unused',
+  resetPasswordToken: null,
+  resetPasswordExpires: null,
+  ...overrides,
+});
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -118,7 +119,7 @@ describe('AuthService', () => {
   });
 
   describe('register', () => {
-    it('creates a User with a bcrypt hash instead of the plain password', async () => {
+    it('creates a user with a bcrypt hash instead of the plain password', async () => {
       await service.register({
         email: 'jane@example.com',
         name: 'Jane',
@@ -127,7 +128,11 @@ describe('AuthService', () => {
 
       expect(userService.create).toHaveBeenCalledTimes(1);
       const created = userService.create.mock.calls[0][0];
-      expect(created).toBeInstanceOf(User);
+      expect(created).toEqual({
+        email: 'jane@example.com',
+        name: 'Jane',
+        password: expect.any(String),
+      });
       expect(created).toMatchObject({
         email: 'jane@example.com',
         name: 'Jane',

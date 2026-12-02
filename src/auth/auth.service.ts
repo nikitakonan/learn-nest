@@ -8,7 +8,7 @@ import { JwtService } from '@nestjs/jwt';
 import { RequestUser } from './entities/request-user';
 import { RegisterUserDto } from './dto/register-user.dto';
 import { LoginResponseDto } from './dto/login-response.dto';
-import { User } from '../user/entities/user.entity';
+import type { User } from '../generated/prisma/client';
 
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000;
 
@@ -58,11 +58,11 @@ export class AuthService {
   async register(user: RegisterUserDto) {
     const passwordHash = await hashPassword(user.password);
 
-    const userEntity = new User();
-    userEntity.email = user.email;
-    userEntity.name = user.name;
-    userEntity.password = passwordHash;
-    await this.userService.create(userEntity);
+    await this.userService.create({
+      email: user.email,
+      name: user.name,
+      password: passwordHash,
+    });
   }
 
   /**

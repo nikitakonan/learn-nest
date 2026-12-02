@@ -1,12 +1,12 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import { MoreThan, Repository } from 'typeorm';
+import type { Prisma, User } from '../generated/prisma/client';
 import { isUniqueViolation } from '../common/database/is-unique-violation';
-import { User } from './entities/user.entity';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Store } from '../store/entities/store.entity';
+import { PrismaService } from '../prisma/prisma.service';
+import { StoreDto } from '../store/dto/store.dto';
+import { storeInclude, toStoreDto } from '../store/store.mapper';
+import { AccountDto } from './dto/account.dto';
 import { HeartsDto } from './dto/hearts.dto';
 import { UpdateAccountDto } from './dto/update-account.dto';
-import { AccountDto } from './dto/account.dto';
 
 export const toAccountDto = (user: User): AccountDto => ({
   id: user.id,
@@ -16,25 +16,23 @@ export const toAccountDto = (user: User): AccountDto => ({
 
 @Injectable()
 export class UserService {
-  constructor(
-    @InjectRepository(User) private userRepository: Repository<User>,
-  ) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   async findByEmail(email: string): Promise<User | null> {
-    return this.userRepository.findOneBy({ email });
+    return this.prisma.user.findUnique({ where: { email } });
   }
 
   async findById(id: string): Promise<User | null> {
-    return this.userRepository.findOneBy({ id });
+    return this.prisma.user.findUnique({ where: { id } });
   }
 
   /** Saves a new user. Throws 409 if the email is already registered. */
-  async create(user: User) {
+  async create(user: Prisma.UserCreateInput): Promise<User> {
     if (await this.findByEmail(user.email)) {
       throw new ConflictException('That email is already registered');
     }
     try {
-      return await this.userRepository.save(user);
+      return await this.prisma.user.create({ data: user });
     } catch (error) {
       // Another request registered the same email after the check above.
       if (isUniqueViolation(error)) {
@@ -50,26 +48,31 @@ export class UserService {
     tokenHash: string,
     expires: Date,
   ): Promise<void> {
-    await this.userRepository.update(userId, {
-      resetPasswordToken: tokenHash,
-      resetPasswordExpires: expires,
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { resetPasswordToken: tokenHash, resetPasswordExpires: expires },
     });
   }
 
   /** The user with this reset token hash, if the token hasn't expired. */
   async findByResetToken(tokenHash: string): Promise<User | null> {
-    return this.userRepository.findOneBy({
-      resetPasswordToken: tokenHash,
-      resetPasswordExpires: MoreThan(new Date()),
+    return this.prisma.user.findFirst({
+      where: {
+        resetPasswordToken: tokenHash,
+        resetPasswordExpires: { gt: new Date() },
+      },
     });
   }
 
   /** Sets a new password hash and invalidates any reset token. */
   async setPassword(userId: string, passwordHash: string): Promise<void> {
-    await this.userRepository.update(userId, {
-      password: passwordHash,
-      resetPasswordToken: null,
-      resetPasswordExpires: null,
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        password: passwordHash,
+        resetPasswordToken: null,
+        resetPasswordExpires: null,
+      },
     });
   }
 
@@ -78,7 +81,7 @@ export class UserService {
     updateAccountDto: UpdateAccountDto,
   ): Promise<AccountDto> {
     const { name, email } = updateAccountDto;
-    const changes: Partial<User> = {};
+    const changes: Prisma.UserUpdateInput = {};
     if (name !== undefined) {
       changes.name = name;
     }
@@ -94,7 +97,11 @@ export class UserService {
     }
 
     try {
-      await this.userRepository.update(user.id, changes);
+      const updated = await this.prisma.user.update({
+        where: { id: user.id },
+        data: changes,
+      });
+      return toAccountDto(updated);
     } catch (error) {
       // Another request took the email between the check above and this update.
       if (isUniqueViolation(error)) {
@@ -102,47 +109,42 @@ export class UserService {
       }
       throw error;
     }
-    return toAccountDto({ ...user, ...changes } as User);
   }
 
   /** The stores the user has hearted, newest store first. */
-  async findHeartedStores(userId: string): Promise<Store[]> {
-    const user = await this.userRepository.findOne({
-      where: { id: userId },
-      relations: ['hearts', 'hearts.tags', 'hearts.author'],
-      order: { hearts: { created: 'DESC' } },
+  async findHeartedStores(userId: string): Promise<StoreDto[]> {
+    const stores = await this.prisma.store.findMany({
+      where: { heartedBy: { some: { id: userId } } },
+      orderBy: { created: 'desc' },
+      include: storeInclude,
     });
-    return user?.hearts ?? [];
+    return stores.map(toStoreDto);
   }
 
   /** Hearts the store, or unhearts it if the user has already hearted it. */
   async toggleHeart(userId: string, storeId: string): Promise<HeartsDto> {
-    const hearts = this.userRepository
-      .createQueryBuilder()
-      .relation(User, 'hearts')
-      .of(userId);
-
-    const hearted = await this.userRepository
-      .createQueryBuilder('user')
-      .innerJoin('user.hearts', 'store', 'store.id = :storeId', { storeId })
-      .where('user.id = :userId', { userId })
-      .getExists();
-    if (hearted) {
-      await hearts.remove(storeId);
-    } else {
-      await hearts.add(storeId);
-    }
+    const hearted =
+      (await this.prisma.store.count({
+        where: { id: storeId, heartedBy: { some: { id: userId } } },
+      })) > 0;
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        hearts: hearted
+          ? { disconnect: { id: storeId } }
+          : { connect: { id: storeId } },
+      },
+    });
 
     return { hearted: !hearted, hearts: await this.findHeartIds(userId) };
   }
 
   /** IDs of the stores the user has hearted. */
   async findHeartIds(userId: string): Promise<string[]> {
-    const stores = await this.userRepository
-      .createQueryBuilder()
-      .relation(User, 'hearts')
-      .of(userId)
-      .loadMany<Store>();
+    const stores = await this.prisma.store.findMany({
+      where: { heartedBy: { some: { id: userId } } },
+      select: { id: true },
+    });
     return stores.map((store) => store.id);
   }
 }

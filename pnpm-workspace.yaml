@@ -3,6 +3,8 @@ allowBuilds:
   bcrypt: true
   '@scarf/scarf': false
   '@parcel/watcher': false
+  '@prisma/engines': true
+  prisma: true
   '@swc/core': false
   cpu-features: false
   protobufjs: false

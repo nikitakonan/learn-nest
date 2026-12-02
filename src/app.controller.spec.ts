@@ -1,7 +1,7 @@
 import { ServiceUnavailableException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { DataSource } from 'typeorm';
 import { AppController, HEALTH_DB_TIMEOUT_MS } from './app.controller';
+import { PrismaService } from './prisma/prisma.service';
 
 describe('AppController', () => {
   let controller: AppController;
@@ -11,7 +11,7 @@ describe('AppController', () => {
     query = vi.fn().mockResolvedValue([{ '?column?': 1 }]);
     const moduleRef = await Test.createTestingModule({
       controllers: [AppController],
-      providers: [{ provide: DataSource, useValue: { query } }],
+      providers: [{ provide: PrismaService, useValue: { $queryRaw: query } }],
     }).compile();
 
     controller = moduleRef.get(AppController);
@@ -24,7 +24,8 @@ describe('AppController', () => {
   describe('health', () => {
     it('reports ok when the database answers', async () => {
       await expect(controller.health()).resolves.toEqual({ status: 'ok' });
-      expect(query).toHaveBeenCalledWith('SELECT 1');
+      // $queryRaw is a tagged template: its first argument is the strings.
+      expect(query.mock.calls[0][0]).toEqual(['SELECT 1']);
     });
 
     it('returns 503 when the database query fails', async () => {

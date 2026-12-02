@@ -6,8 +6,6 @@ import {
   seedTags,
 } from './utils/fixtures';
 import { createTestApp, TestApp } from './utils/test-app';
-import { Review } from '../src/review/entities/review.entity';
-import { Store } from '../src/store/entities/store.entity';
 import { StoreService } from '../src/store/store.service';
 
 const missingId = '00000000-0000-4000-8000-000000000000';
@@ -134,14 +132,14 @@ describe('Reviews (e2e)', () => {
         .spyOn(storeService, 'ensureExists')
         .mockImplementation(async (id: string) => {
           await ensureExists(id);
-          await testApp.dataSource.getRepository(Store).delete(id);
+          await testApp.prisma.store.delete({ where: { id } });
         });
       try {
         await postReview(testApp, reviewer.token, storeId).expect(404);
       } finally {
         spy.mockRestore();
       }
-      expect(await testApp.dataSource.getRepository(Review).count()).toBe(0);
+      expect(await testApp.prisma.review.count()).toBe(0);
     },
   );
 

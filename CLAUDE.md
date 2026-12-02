@@ -4,14 +4,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-A NestJS 12 + TypeORM (PostgreSQL) REST API for a stores/reviews app. It is a rewrite of an earlier Express/Mongo project (`learn-node`).
+A NestJS 12 + Prisma 7 (PostgreSQL) REST API for a stores/reviews app. It is a rewrite of an earlier Express/Mongo project (`learn-node`).
 
 ## Commands
 
 The package manager is **pnpm**. Ignore the `npm` commands in the boilerplate README.
 
 ```bash
-pnpm install
+pnpm install                   # also runs `prisma generate`
 pnpm start:dev                 # watch mode; Swagger UI at http://localhost:$PORT/docs
 pnpm build                     # nest build -> dist/
 pnpm lint                      # eslint --fix over src/ and test/
@@ -22,7 +22,10 @@ pnpm test                      # unit tests (*.spec.ts under src/)
 pnpm test store/store.service   # run spec files whose path contains this filter (no `--`)
 pnpm test -t "StoreService"     # run tests by name
 pnpm test:e2e                  # test/*.e2e-spec.ts, against a PostGIS container (needs Docker)
-pnpm build && pnpm sample      # wipe the DB and seed it from src/sample/ (runs dist/sample/index.js)
+pnpm build && pnpm sample      # empty the DB and seed it from src/sample/ (runs dist/sample/index.js)
+pnpm db:migrate                # prisma migrate dev: apply migrations; with --name <x>, create one from schema changes
+pnpm db:deploy                 # prisma migrate deploy: apply pending migrations (production)
+pnpm db:generate               # regenerate the client after editing prisma/schema.prisma
 ```
 
 CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs `typecheck`, `lint:check`, `test` and `test:e2e` on every push and pull request. Run the same commands before committing.
@@ -31,12 +34,12 @@ Tests run on Vitest ([vitest.config.mts](vitest.config.mts), with [vitest.config
 - Import type-only packages with `import type` (e.g. `import type { Request } from 'express'`). Otherwise decorator metadata keeps a runtime import of a package that may not be installed.
 - Don't use `import x = require('...')`; it fails when compiled as ESM. Use a default import.
 
-`src/auth/auth.service.spec.ts` shows the pattern for service tests: `Test.createTestingModule` with `useValue` mocks for collaborators.
+`src/auth/auth.service.spec.ts` shows the pattern for service tests: `Test.createTestingModule` with `useValue` mocks for collaborators. Services that use the database get a `PrismaService` mock with only the model methods they call (see `src/store/store.service.spec.ts`).
 
 E2E tests use supertest against the real `AppModule` and a throwaway PostGIS database:
-- [test/setup/global-setup.ts](test/setup/global-setup.ts) starts one `postgis/postgis` container per run with Testcontainers. The image is amd64-only and runs under emulation on Apple Silicon; set `E2E_POSTGIS_IMAGE` to use another one.
-- [test/setup/env.ts](test/setup/env.ts) points `DATABASE_*` at the container before `ConfigModule` loads, so `.env.development.local` can't send the tests to the dev database. It also sets `NODE_ENV=development` so `synchronize` creates the schema.
-- `createTestApp()` in [test/utils/test-app.ts](test/utils/test-app.ts) boots the app with `configureApp()` (the same pipes as `main.ts`) and replaces `MailService` with one that captures emails in `mails`. Call `reset()` in `beforeEach` to truncate all tables. Test files run one at a time because they share the database.
+- [test/setup/global-setup.ts](test/setup/global-setup.ts) starts one `postgis/postgis` container per run with Testcontainers and runs `prisma migrate deploy` against it, so the tests run on the schema the migrations build. The image is amd64-only and runs under emulation on Apple Silicon; set `E2E_POSTGIS_IMAGE` to use another one.
+- [test/setup/env.ts](test/setup/env.ts) points `DATABASE_URL` at the container before `ConfigModule` loads, so `.env.development.local` can't send the tests to the dev database.
+- `createTestApp()` in [test/utils/test-app.ts](test/utils/test-app.ts) boots the app with `configureApp()` (the same pipes as `main.ts`) and replaces `MailService` with one that captures emails in `mails`. Call `reset()` in `beforeEach` to truncate all tables. `testApp.prisma` is the app's Prisma client, for setting up or checking data directly. Test files run one at a time because they share the database.
 - [test/utils/fixtures.ts](test/utils/fixtures.ts) has helpers for users, stores (multipart with [test/fixtures/photo.png](test/fixtures/photo.png)), reviews and map points. `seedTags()` inserts tags directly; stores also create the tags they're sent.
 - [test/access.e2e-spec.ts](test/access.e2e-spec.ts) has the permission table: the expected status of every protected route for an anonymous user, another user and the store's author. When you add or change a protected route, add it to `permissions` and to `send()` there.
 - [test/limits.e2e-spec.ts](test/limits.e2e-spec.ts) checks the length and upload limits: a value at each limit is accepted and one just over it is rejected. Add new string fields there.
@@ -50,22 +53,27 @@ The Nest 12 packages are ESM-only. The CommonJS app loads them through Node's `r
 
 Config is loaded through `ConfigModule` (global) from `.env.development.local`, then `.env`. The variables used are:
 - `PORT`, `NODE_ENV`
-- `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_USER`, `DATABASE_NAME`
+- `DATABASE_URL`: `postgresql://user:password@host:port/database`, plus `?sslmode=require` for TLS. Read by the app and by the Prisma CLI ([prisma.config.ts](prisma.config.ts) loads the same env files)
 - `JWT_SECRET`, `JWT_EXPIRES_IN`
 - `UPLOADS_FOLDER`: where resized store photos are written, normally inside `public/uploads`
 - `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASS`, `MAIL_FROM`: SMTP for `MailService`. Without `MAIL_HOST`, emails are logged instead of sent, and only the subject is logged in production
 - `PASSWORD_RESET_URL`: the base URL for reset links; the token is appended as the last path segment
 
-TypeORM `synchronize` is enabled only when `NODE_ENV=development`. There are no migrations, and the schema comes from the entities.
+## Database
 
-The database needs the `postgis`, `uuid-ossp` and `citext` extensions (`citext` makes tag names case-insensitive). TypeORM tries `CREATE EXTENSION IF NOT EXISTS` on startup, but that fails without superuser rights or if PostGIS isn't installed on the server. See the README for setup. Spatial queries fail without PostGIS, so don't replace them with plain-Postgres workarounds; ask instead.
+- The schema is [prisma/schema.prisma](prisma/schema.prisma). Changes go through migrations in [prisma/migrations](prisma/migrations): edit the schema, run `pnpm db:migrate --name <change>`, check the generated SQL and commit it with the change. Never edit a migration that has been applied anywhere else; add a new one.
+- The client is generated into `src/generated/prisma` (gitignored, CommonJS). Import from `../generated/prisma/client`, and import model types with `import type { User } from ...`.
+- The database needs the `postgis` and `citext` extensions (`citext` makes tag names case-insensitive). The init migration creates them, which needs a superuser or the right to create extensions. See the README. Spatial queries fail without PostGIS, so don't replace them with plain-Postgres workarounds; ask instead.
+- `store.coordinates` is a `geography(Point, 4326)` column with a GiST index, **generated by Postgres** from `lng` and `lat` (see the init migration). Prisma reads and writes only `lat`/`lng`; it sees `coordinates` as `Unsupported` and skips it. Its `@default(dbgenerated(...))` in the schema only mirrors the generation expression so `migrate dev` doesn't try to drop it. Spatial queries use `$queryRaw` and return IDs; build points with `ST_SetSRID(ST_MakePoint(lng, lat), 4326)::geography`, and distances are in meters.
+- Unique violations are Prisma errors with code `P2002`; check them with `isUniqueViolation()` from [src/common/database/is-unique-violation.ts](src/common/database/is-unique-violation.ts).
 
 ## Architecture
 
-- **Modules:** `store`, `review`, `user` and `auth` are feature modules. When you add an entity, also add it to the `entities` array in [src/app.module.ts](src/app.module.ts), and to [src/sample/index.ts](src/sample/index.ts) if the seed script needs it. Both lists are maintained by hand.
+- **Modules:** `store`, `review`, `user` and `auth` are feature modules. `PrismaModule` is global, so services inject `PrismaService` without importing it. When you add a model, add it to [src/sample/index.ts](src/sample/index.ts) if the seed script needs it, and to the `TRUNCATE` in `reset()` in [test/utils/test-app.ts](test/utils/test-app.ts).
+- **Responses:** Prisma returns plain objects, so nothing is hidden automatically. Services return DTOs built by mappers ([src/store/store.mapper.ts](src/store/store.mapper.ts), [src/review/review.mapper.ts](src/review/review.mapper.ts)), and authors are loaded with `authorSelect` (`id` and `name` only). Never return a `User` row: it has the password hash and reset token.
 - **Auth is JWT-based:**
   - `POST /auth/login` uses `LocalAuthGuard` (passport-local, which validates the email and bcrypt password) and returns `{ access_token, expiresIn, issued, user }`, where `user.hearts` is the list of hearted store IDs. `POST /auth/reset/:token` returns the same thing.
-  - Protected routes use `JwtAuthGuard` (bearer token). `JwtStrategy.validate` loads the full `User` entity into `req.user`.
+  - Protected routes use `JwtAuthGuard` (bearer token). `JwtStrategy.validate` loads the full `User` row into `req.user`.
   - There are no server-side sessions or cookies; auth is stateless.
 - **Validation:** a global `ValidationPipe` is configured with `whitelist`, `forbidNonWhitelisted` and `transform`. DTOs use class-validator. Unknown body fields are rejected with 400.
 - **Swagger:**
@@ -76,8 +84,7 @@ The database needs the `postgis`, `uuid-ossp` and `citext` extensions (`citext` 
   - Tags that don't exist are created (`StoreService.findOrCreateTags()`). `Tag.name` is `citext` with a unique constraint, so names match and are unique regardless of case.
   - The `photo` file is resized with jimp by `PhotoService` and saved under `UPLOADS_FOLDER`.
   - `public/` is served statically by `ServeStaticModule`.
-  - `Location` is an embedded column (`@Column(() => Location, { prefix: false })`), not a separate table.
-  - `location.coordinates` is a PostGIS `geography(Point, 4326)` column with a spatial index. TypeORM reads and writes it as GeoJSON, and a transformer exposes it as `[lng, lat]`, the order learn-node used. In raw SQL, build points with `ST_SetSRID(ST_MakePoint(lng, lat), 4326)::geography`; geography distances are in meters.
+  - Responses show the location as `{ address, coordinates: [lng, lat] }`, the order learn-node used; `toStoreDto()` builds it from the `address`, `lng` and `lat` columns.
 - **Imports:** use relative imports. There is no `baseUrl` or `paths` alias, so absolute `src/...` imports don't resolve.
 - **TypeScript 6:** `types` in `tsconfig.json` lists the global type packages explicitly (`node`, `vitest/globals`, `multer`), because TS 6 no longer loads every `@types/*` package automatically. Add new ambient types such as `Express.Multer` there. `esModuleInterop` is always on, so import callable CommonJS modules as default imports (`import request from 'supertest'`).
 - **TypeScript strictness is relaxed:** `strictNullChecks` and `noImplicitAny` are off.

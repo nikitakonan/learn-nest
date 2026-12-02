@@ -19,7 +19,7 @@ import {
   ApiServerError,
 } from '../common/decorators/api-errors.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { User } from '../user/entities/user.entity';
+import type { User } from '../generated/prisma/client';
 import { CreateReviewDto } from './dto/create-review.dto';
 import { UpdateReviewDto } from './dto/update-review.dto';
 import { ReviewService } from './review.service';

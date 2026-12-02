@@ -1,47 +1,50 @@
 import { ConflictException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { getRepositoryToken } from '@nestjs/typeorm';
-import { QueryFailedError } from 'typeorm';
-import { User } from './entities/user.entity';
+import { Prisma } from '../generated/prisma/client';
+import type { User } from '../generated/prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
 import { UserService } from './user.service';
 
 const uniqueViolation = () =>
-  new QueryFailedError(
-    'INSERT ...',
-    [],
-    Object.assign(new Error('duplicate key'), { code: '23505' }),
-  );
-
-const makeUser = (overrides: Partial<User> = {}): User =>
-  Object.assign(new User(), {
-    id: 'user-1',
-    email: 'jane@example.com',
-    name: 'Jane',
-    password: 'hash',
-    ...overrides,
+  new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+    code: 'P2002',
+    clientVersion: 'test',
   });
+
+const makeUser = (overrides: Partial<User> = {}): User => ({
+  id: 'user-1',
+  email: 'jane@example.com',
+  name: 'Jane',
+  password: 'hash',
+  resetPasswordToken: null,
+  resetPasswordExpires: null,
+  ...overrides,
+});
 
 describe('UserService', () => {
   let service: UserService;
-  let repo: {
-    findOneBy: ReturnType<typeof vi.fn>;
-    findOne: ReturnType<typeof vi.fn>;
-    save: ReturnType<typeof vi.fn>;
-    update: ReturnType<typeof vi.fn>;
-  };
+  let user: Record<
+    'findUnique' | 'findFirst' | 'create' | 'update',
+    ReturnType<typeof vi.fn>
+  >;
+  let store: Record<'findMany' | 'count', ReturnType<typeof vi.fn>>;
 
   beforeEach(async () => {
-    repo = {
-      findOneBy: vi.fn().mockResolvedValue(null),
-      findOne: vi.fn(),
-      save: vi.fn(async (user) => user),
-      update: vi.fn(),
+    user = {
+      findUnique: vi.fn().mockResolvedValue(null),
+      findFirst: vi.fn().mockResolvedValue(null),
+      create: vi.fn(async ({ data }) => makeUser(data)),
+      update: vi.fn(async ({ data }) => makeUser(data)),
+    };
+    store = {
+      findMany: vi.fn().mockResolvedValue([]),
+      count: vi.fn().mockResolvedValue(0),
     };
 
     const moduleRef = await Test.createTestingModule({
       providers: [
         UserService,
-        { provide: getRepositoryToken(User), useValue: repo },
+        { provide: PrismaService, useValue: { user, store } },
       ],
     }).compile();
 
@@ -49,38 +52,42 @@ describe('UserService', () => {
   });
 
   describe('create', () => {
-    it('saves a user whose email is not registered', async () => {
-      const user = makeUser();
+    const data = {
+      email: 'jane@example.com',
+      name: 'Jane',
+      password: 'hash',
+    };
 
-      await expect(service.create(user)).resolves.toBe(user);
-      expect(repo.findOneBy).toHaveBeenCalledWith({
-        email: 'jane@example.com',
+    it('saves a user whose email is not registered', async () => {
+      await expect(service.create(data)).resolves.toMatchObject(data);
+      expect(user.findUnique).toHaveBeenCalledWith({
+        where: { email: 'jane@example.com' },
       });
-      expect(repo.save).toHaveBeenCalledWith(user);
+      expect(user.create).toHaveBeenCalledWith({ data });
     });
 
     it('rejects a registered email without saving', async () => {
-      repo.findOneBy.mockResolvedValue(makeUser({ id: 'someone-else' }));
+      user.findUnique.mockResolvedValue(makeUser({ id: 'someone-else' }));
 
-      await expect(service.create(makeUser())).rejects.toBeInstanceOf(
+      await expect(service.create(data)).rejects.toBeInstanceOf(
         ConflictException,
       );
-      expect(repo.save).not.toHaveBeenCalled();
+      expect(user.create).not.toHaveBeenCalled();
     });
 
     it('turns a unique violation from a concurrent registration into a 409', async () => {
-      repo.save.mockRejectedValue(uniqueViolation());
+      user.create.mockRejectedValue(uniqueViolation());
 
-      await expect(service.create(makeUser())).rejects.toThrow(
+      await expect(service.create(data)).rejects.toThrow(
         new ConflictException('That email is already registered'),
       );
     });
 
     it('rethrows other database errors unchanged', async () => {
       const error = new Error('connection lost');
-      repo.save.mockRejectedValue(error);
+      user.create.mockRejectedValue(error);
 
-      await expect(service.create(makeUser())).rejects.toBe(error);
+      await expect(service.create(data)).rejects.toBe(error);
     });
   });
 
@@ -90,10 +97,9 @@ describe('UserService', () => {
 
       await service.findByResetToken('token-hash');
 
-      const where = repo.findOneBy.mock.calls[0][0];
+      const { where } = user.findFirst.mock.calls[0][0];
       expect(where.resetPasswordToken).toBe('token-hash');
-      expect(where.resetPasswordExpires.type).toBe('moreThan');
-      const cutoff = where.resetPasswordExpires.value.getTime();
+      const cutoff = where.resetPasswordExpires.gt.getTime();
       expect(cutoff).toBeGreaterThanOrEqual(before);
       expect(cutoff).toBeLessThanOrEqual(Date.now());
     });
@@ -105,9 +111,12 @@ describe('UserService', () => {
 
       await service.setPasswordResetToken('user-1', 'token-hash', expires);
 
-      expect(repo.update).toHaveBeenCalledWith('user-1', {
-        resetPasswordToken: 'token-hash',
-        resetPasswordExpires: expires,
+      expect(user.update).toHaveBeenCalledWith({
+        where: { id: 'user-1' },
+        data: {
+          resetPasswordToken: 'token-hash',
+          resetPasswordExpires: expires,
+        },
       });
     });
   });
@@ -116,10 +125,13 @@ describe('UserService', () => {
     it('saves the new hash and clears the reset token so it cannot be reused', async () => {
       await service.setPassword('user-1', 'new-hash');
 
-      expect(repo.update).toHaveBeenCalledWith('user-1', {
-        password: 'new-hash',
-        resetPasswordToken: null,
-        resetPasswordExpires: null,
+      expect(user.update).toHaveBeenCalledWith({
+        where: { id: 'user-1' },
+        data: {
+          password: 'new-hash',
+          resetPasswordToken: null,
+          resetPasswordExpires: null,
+        },
       });
     });
   });
@@ -131,14 +143,14 @@ describe('UserService', () => {
         name: 'Jane',
         email: 'jane@example.com',
       });
-      expect(repo.update).not.toHaveBeenCalled();
+      expect(user.update).not.toHaveBeenCalled();
     });
 
     it('does not look up or write the email when it has not changed', async () => {
       await service.updateAccount(makeUser(), { email: 'jane@example.com' });
 
-      expect(repo.findOneBy).not.toHaveBeenCalled();
-      expect(repo.update).not.toHaveBeenCalled();
+      expect(user.findUnique).not.toHaveBeenCalled();
+      expect(user.update).not.toHaveBeenCalled();
     });
 
     it('updates only the name when only the name is sent', async () => {
@@ -146,7 +158,10 @@ describe('UserService', () => {
         name: 'Janet',
       });
 
-      expect(repo.update).toHaveBeenCalledWith('user-1', { name: 'Janet' });
+      expect(user.update).toHaveBeenCalledWith({
+        where: { id: 'user-1' },
+        data: { name: 'Janet' },
+      });
       expect(result).toEqual({
         id: 'user-1',
         name: 'Janet',
@@ -160,15 +175,15 @@ describe('UserService', () => {
         email: 'janet@example.com',
       });
 
-      expect(repo.update).toHaveBeenCalledWith('user-1', {
-        name: 'Janet',
-        email: 'janet@example.com',
+      expect(user.update).toHaveBeenCalledWith({
+        where: { id: 'user-1' },
+        data: { name: 'Janet', email: 'janet@example.com' },
       });
       expect(result.email).toBe('janet@example.com');
     });
 
     it('rejects an email that another user has, without writing', async () => {
-      repo.findOneBy.mockResolvedValue(makeUser({ id: 'user-2' }));
+      user.findUnique.mockResolvedValue(makeUser({ id: 'user-2' }));
 
       await expect(
         service.updateAccount(makeUser(), {
@@ -176,11 +191,11 @@ describe('UserService', () => {
           email: 'taken@example.com',
         }),
       ).rejects.toThrow(new ConflictException('That email is already in use'));
-      expect(repo.update).not.toHaveBeenCalled();
+      expect(user.update).not.toHaveBeenCalled();
     });
 
     it('turns a unique violation from a concurrent change into a 409', async () => {
-      repo.update.mockRejectedValue(uniqueViolation());
+      user.update.mockRejectedValue(uniqueViolation());
 
       await expect(
         service.updateAccount(makeUser(), { email: 'janet@example.com' }),
@@ -189,7 +204,7 @@ describe('UserService', () => {
 
     it('rethrows other database errors unchanged', async () => {
       const error = new Error('connection lost');
-      repo.update.mockRejectedValue(error);
+      user.update.mockRejectedValue(error);
 
       await expect(
         service.updateAccount(makeUser(), { name: 'Janet' }),
@@ -197,27 +212,77 @@ describe('UserService', () => {
     });
 
     it('never returns the password or reset token', async () => {
-      const result = await service.updateAccount(
-        makeUser({ resetPasswordToken: 'token-hash' }),
-        { name: 'Janet' },
+      user.update.mockResolvedValue(
+        makeUser({ name: 'Janet', resetPasswordToken: 'token-hash' }),
       );
+
+      const result = await service.updateAccount(makeUser(), {
+        name: 'Janet',
+      });
 
       expect(Object.keys(result).sort()).toEqual(['email', 'id', 'name']);
     });
   });
 
   describe('findHeartedStores', () => {
-    it("returns the user's hearted stores", async () => {
-      const hearts = [{ id: 'store-1' }];
-      repo.findOne.mockResolvedValue(makeUser({ hearts } as Partial<User>));
+    it("returns the user's hearted stores, newest first", async () => {
+      store.findMany.mockResolvedValue([
+        {
+          id: 'store-1',
+          name: 'Coffee Corner',
+          slug: 'coffee-corner',
+          description: '',
+          created: new Date(),
+          photo: null,
+          address: '1 Main St',
+          lng: -79.87,
+          lat: 43.25,
+          authorId: 'user-2',
+          tags: [],
+          author: { id: 'user-2', name: 'Bob' },
+        },
+      ]);
 
-      await expect(service.findHeartedStores('user-1')).resolves.toBe(hearts);
+      const stores = await service.findHeartedStores('user-1');
+
+      expect(stores.map((s) => s.id)).toEqual(['store-1']);
+      expect(store.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { heartedBy: { some: { id: 'user-1' } } },
+          orderBy: { created: 'desc' },
+        }),
+      );
+    });
+  });
+
+  describe('toggleHeart', () => {
+    beforeEach(() => {
+      store.findMany.mockResolvedValue([{ id: 'store-1' }]);
     });
 
-    it('returns an empty list for an unknown user', async () => {
-      repo.findOne.mockResolvedValue(null);
+    it('hearts a store the user has not hearted', async () => {
+      store.count.mockResolvedValue(0);
 
-      await expect(service.findHeartedStores('nobody')).resolves.toEqual([]);
+      await expect(service.toggleHeart('user-1', 'store-1')).resolves.toEqual({
+        hearted: true,
+        hearts: ['store-1'],
+      });
+      expect(user.update).toHaveBeenCalledWith({
+        where: { id: 'user-1' },
+        data: { hearts: { connect: { id: 'store-1' } } },
+      });
+    });
+
+    it('unhearts a store the user has hearted', async () => {
+      store.count.mockResolvedValue(1);
+
+      await expect(
+        service.toggleHeart('user-1', 'store-1'),
+      ).resolves.toMatchObject({ hearted: false });
+      expect(user.update).toHaveBeenCalledWith({
+        where: { id: 'user-1' },
+        data: { hearts: { disconnect: { id: 'store-1' } } },
+      });
     });
   });
 });

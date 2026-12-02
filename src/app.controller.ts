@@ -4,8 +4,8 @@ import {
   ApiServiceUnavailableResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import { DataSource } from 'typeorm';
 import { ErrorResponseDto } from './common/dto/error-response.dto';
+import { PrismaService } from './prisma/prisma.service';
 
 /** How long the database may take to answer before the app counts as down. */
 export const HEALTH_DB_TIMEOUT_MS = 3000;
@@ -13,7 +13,7 @@ export const HEALTH_DB_TIMEOUT_MS = 3000;
 @ApiTags('app')
 @Controller()
 export class AppController {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   /** Liveness and readiness check for load balancers and container healthchecks. */
   @Get('health')
@@ -34,7 +34,7 @@ export class AppController {
       );
     });
     try {
-      await Promise.race([this.dataSource.query('SELECT 1'), timeout]);
+      await Promise.race([this.prisma.$queryRaw`SELECT 1`, timeout]);
     } catch {
       throw new ServiceUnavailableException('Database is unreachable');
     } finally {

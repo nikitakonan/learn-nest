@@ -11,8 +11,8 @@ import { AccountDto } from './dto/account.dto';
 import { UpdateAccountDto } from './dto/update-account.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import type { Request } from 'express';
-import { User } from './entities/user.entity';
-import { Store } from '../store/entities/store.entity';
+import type { User } from '../generated/prisma/client';
+import { StoreDto } from '../store/dto/store.dto';
 
 @ApiTags('user')
 @ApiServerError()
@@ -46,7 +46,7 @@ export class UserController {
   @ApiAuth()
   @ApiOkResponse({
     description: 'The stores the current user has hearted',
-    type: [Store],
+    type: [StoreDto],
   })
   hearts(@Req() req: Request) {
     return this.userService.findHeartedStores((req.user as User).id);

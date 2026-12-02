@@ -2,8 +2,6 @@ import jimp from 'jimp';
 import { readdir } from 'node:fs/promises';
 import { crc32, deflateSync } from 'node:zlib';
 import type { Test } from 'supertest';
-import { Review } from '../src/review/entities/review.entity';
-import { User } from '../src/user/entities/user.entity';
 import {
   auth,
   createStore,
@@ -308,9 +306,7 @@ describe('Limits (e2e)', () => {
       }).expect(400);
 
       expect(body.message).toContain(tooLong('text', 1000));
-      await expect(
-        testApp.dataSource.getRepository(Review).count(),
-      ).resolves.toBe(0);
+      await expect(testApp.prisma.review.count()).resolves.toBe(0);
     });
   });
 
@@ -343,7 +339,7 @@ describe('Limits (e2e)', () => {
         .send({ ...user, passwordConfirm: user.password });
     };
     // `author` is the only user before each test.
-    const userCount = () => testApp.dataSource.getRepository(User).count();
+    const userCount = () => testApp.prisma.user.count();
 
     // 72 bytes: ASCII takes one byte per character, é takes two.
     const passwordsAtLimit = [chars(72), chars(36, 'é')];

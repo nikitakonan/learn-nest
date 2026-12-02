@@ -1,5 +1,4 @@
 import { JwtService } from '@nestjs/jwt';
-import { User } from '../src/user/entities/user.entity';
 import {
   createTestApp,
   defaultUser,
@@ -72,9 +71,9 @@ describe('Auth (e2e)', () => {
     it('stores a bcrypt hash, not the password', async () => {
       await registerAndLogin(testApp);
 
-      const user = await testApp.dataSource
-        .getRepository(User)
-        .findOneByOrFail({ email: defaultUser.email });
+      const user = await testApp.prisma.user.findUniqueOrThrow({
+        where: { email: defaultUser.email },
+      });
       expect(user.password).toMatch(/^\$2[aby]\$10\$/);
     });
 
@@ -273,9 +272,9 @@ describe('Auth (e2e)', () => {
       await registerAndLogin(testApp);
       const token = await requestResetToken();
 
-      const user = await testApp.dataSource
-        .getRepository(User)
-        .findOneByOrFail({ email: defaultUser.email });
+      const user = await testApp.prisma.user.findUniqueOrThrow({
+        where: { email: defaultUser.email },
+      });
       expect(user.resetPasswordToken).toMatch(/^[0-9a-f]{64}$/);
       expect(user.resetPasswordToken).not.toBe(token);
     });
@@ -319,12 +318,10 @@ describe('Auth (e2e)', () => {
     it('rejects an expired link', async () => {
       await registerAndLogin(testApp);
       const token = await requestResetToken();
-      await testApp.dataSource
-        .getRepository(User)
-        .update(
-          { email: defaultUser.email },
-          { resetPasswordExpires: new Date(Date.now() - 1000) },
-        );
+      await testApp.prisma.user.update({
+        where: { email: defaultUser.email },
+        data: { resetPasswordExpires: new Date(Date.now() - 1000) },
+      });
 
       const { body } = await testApp
         .http()

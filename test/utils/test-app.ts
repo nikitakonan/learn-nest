@@ -2,16 +2,17 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { AddressInfo } from 'node:net';
 import request from 'supertest';
-import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/configure-app';
 import { MailMessage, MailService } from '../../src/mail/mail.service';
+import { PrismaService } from '../../src/prisma/prisma.service';
 
 export interface TestApp {
   app: INestApplication;
   /** Starts a supertest request against the app. */
   http: () => ReturnType<typeof request>;
-  dataSource: DataSource;
+  /** The app's Prisma client, to set up or check data directly. */
+  prisma: PrismaService;
   /** Emails the app has sent, oldest first. */
   mails: MailMessage[];
   /** Empties every table and the captured emails. */
@@ -39,18 +40,16 @@ export async function createTestApp(): Promise<TestApp> {
   await app.listen(0, '127.0.0.1');
   const { port } = app.getHttpServer().address() as AddressInfo;
   const url = `http://127.0.0.1:${port}`;
-  const dataSource = app.get(DataSource);
+  const prisma = app.get(PrismaService);
 
   return {
     app,
     http: () => request(url),
-    dataSource,
+    prisma,
     mails,
     reset: async () => {
-      const tables = dataSource.entityMetadatas
-        .map((metadata) => `"${metadata.tableName}"`)
-        .join(', ');
-      await dataSource.query(`TRUNCATE ${tables} RESTART IDENTITY CASCADE`);
+      // CASCADE also empties the join tables (hearts, store tags).
+      await prisma.$executeRaw`TRUNCATE "user", store, tag, review CASCADE`;
       mails.length = 0;
     },
     close: () => app.close(),

@@ -1,5 +1,6 @@
-import { QueryFailedError } from 'typeorm';
+import { Prisma } from '../../generated/prisma/client';
 
-/** Whether a query failed because it broke a unique constraint (Postgres code 23505). */
+/** Whether a Prisma query failed because it broke a unique constraint (P2002). */
 export const isUniqueViolation = (error: unknown): boolean =>
-  error instanceof QueryFailedError && error.driverError?.code === '23505';
+  error instanceof Prisma.PrismaClientKnownRequestError &&
+  error.code === 'P2002';

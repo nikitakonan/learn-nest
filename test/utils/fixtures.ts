@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Tag } from '../../src/store/entities/tag.entity';
 import { registerAndLogin, TestApp } from './test-app';
 
 /** Points in and around Hamilton, Ontario, as [lat, lng]. */
@@ -19,9 +18,9 @@ export const photoPng = readFileSync(join(__dirname, '../fixtures/photo.png'));
 
 /** Inserts tags directly, so they exist before any store uses them. */
 export async function seedTags(testApp: TestApp, names: string[]) {
-  await testApp.dataSource
-    .getRepository(Tag)
-    .save(names.map((name) => ({ name })));
+  await testApp.prisma.tag.createMany({
+    data: names.map((name) => ({ name })),
+  });
 }
 
 let userCount = 0;

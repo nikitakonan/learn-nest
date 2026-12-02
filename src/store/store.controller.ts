@@ -22,7 +22,7 @@ import { CreateStoreDto } from './dto/create-store.dto';
 import { UpdateStoreDto } from './dto/update-store.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import type { Request } from 'express';
-import { User } from '../user/entities/user.entity';
+import type { User } from '../generated/prisma/client';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Express } from 'express';
 import { ApiBody, ApiConsumes, ApiOkResponse, ApiTags } from '@nestjs/swagger';
@@ -30,7 +30,7 @@ import { TopStoreDto } from './dto/top-store.dto';
 import { SearchStoresDto } from './dto/search-stores.dto';
 import { NearStoresDto } from './dto/near-stores.dto';
 import { PageQueryDto } from './dto/page-query.dto';
-import { Store } from './entities/store.entity';
+import { StoreDto } from './dto/store.dto';
 import {
   ApiAuth,
   ApiBadRequest,
@@ -138,7 +138,7 @@ export class StoreController {
   @ApiOkResponse({
     description:
       'Up to 5 stores whose name or description match, best match first',
-    type: [Store],
+    type: [StoreDto],
   })
   @ApiBadRequest('q is missing or empty')
   search(@Query() { q }: SearchStoresDto) {
@@ -148,7 +148,7 @@ export class StoreController {
   @Get('near')
   @ApiOkResponse({
     description: 'Up to 10 stores within 10 km of the point, closest first',
-    type: [Store],
+    type: [StoreDto],
   })
   @ApiBadRequest('lat or lng is missing or out of range')
   findNear(@Query() { lat, lng }: NearStoresDto) {

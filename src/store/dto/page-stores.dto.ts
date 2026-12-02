@@ -1,7 +1,7 @@
-import { Store } from '../entities/store.entity';
+import { StoreDto } from './store.dto';
 
 export class PageStoresDto {
-  data: Store[];
+  data: StoreDto[];
   paging: {
     page: number;
     pages: number;

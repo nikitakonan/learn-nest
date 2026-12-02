@@ -1,4 +1,3 @@
-import { Store } from '../src/store/entities/store.entity';
 import { StoreService } from '../src/store/store.service';
 import { auth, createStore, newUser, seedTags } from './utils/fixtures';
 import {
@@ -105,7 +104,7 @@ describe('User (e2e)', () => {
           .spyOn(storeService, 'ensureExists')
           .mockImplementation(async (id: string) => {
             await ensureExists(id);
-            await testApp.dataSource.getRepository(Store).delete(id);
+            await testApp.prisma.store.delete({ where: { id } });
           });
         try {
           await toggle(first).expect(404);

@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Store } from '../entities/store.entity';
+import { StoreDto } from './store.dto';
 
 export class TagCountDto {
   name: string;
@@ -14,5 +14,5 @@ export class TagsPageDto {
   tag?: string;
 
   /** Stores with the selected tag, or all stores if no tag is selected. */
-  stores: Store[];
+  stores: StoreDto[];
 }

@@ -1,29 +1,56 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { getRepositoryToken } from '@nestjs/typeorm';
+import type { User } from '../generated/prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
 import { StoreService } from '../store/store.service';
-import { User } from '../user/entities/user.entity';
-import { Review } from './entities/review.entity';
 import { ReviewService } from './review.service';
+
+const created = new Date('2026-01-01T00:00:00Z');
+
+/** A review as Prisma returns it with `reviewInclude`. */
+const reviewRow = (overrides = {}) => ({
+  id: 'review-1',
+  text: 'Great coffee',
+  rating: 4,
+  created,
+  authorId: 'user-1',
+  storeId: 'store-1',
+  author: { id: 'user-1', name: 'Jane' },
+  ...overrides,
+});
 
 describe('ReviewService', () => {
   let service: ReviewService;
-  let repo: Record<'save' | 'findOne' | 'remove', ReturnType<typeof vi.fn>>;
+  let review: Record<
+    'create' | 'update' | 'delete' | 'findFirst',
+    ReturnType<typeof vi.fn>
+  >;
   let storeService: { ensureExists: ReturnType<typeof vi.fn> };
-  const author = Object.assign(new User(), { id: 'user-1' });
+  const author = { id: 'user-1' } as User;
+  const otherUser = { id: 'user-2' } as User;
 
   beforeEach(async () => {
-    repo = {
-      save: vi.fn(async (review) => review),
-      findOne: vi.fn(),
-      remove: vi.fn(),
+    review = {
+      create: vi.fn(async ({ data: { text, rating } }) =>
+        reviewRow({ text, rating }),
+      ),
+      // Like Prisma, leaves the fields that are undefined unchanged.
+      update: vi.fn(async ({ data }) =>
+        reviewRow(
+          Object.fromEntries(
+            Object.entries(data).filter(([, value]) => value !== undefined),
+          ),
+        ),
+      ),
+      delete: vi.fn(),
+      findFirst: vi.fn().mockResolvedValue({ authorId: 'user-1' }),
     };
     storeService = { ensureExists: vi.fn().mockResolvedValue(undefined) };
 
     const moduleRef = await Test.createTestingModule({
       providers: [
         ReviewService,
-        { provide: getRepositoryToken(Review), useValue: repo },
+        { provide: PrismaService, useValue: { review } },
         { provide: StoreService, useValue: storeService },
       ],
     }).compile();
@@ -32,21 +59,30 @@ describe('ReviewService', () => {
   });
 
   it('saves a review by the user for the store', async () => {
-    const review = await service.create(
+    const result = await service.create(
       'store-1',
       { text: 'Great coffee', rating: 5 },
       author,
     );
 
     expect(storeService.ensureExists).toHaveBeenCalledWith('store-1');
-    expect(review).toBeInstanceOf(Review);
-    expect(review).toMatchObject({
+    expect(review.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          text: 'Great coffee',
+          rating: 5,
+          author: { connect: { id: 'user-1' } },
+          store: { connect: { id: 'store-1' } },
+        },
+      }),
+    );
+    expect(result).toEqual({
+      id: 'review-1',
       text: 'Great coffee',
       rating: 5,
-      author,
-      store: { id: 'store-1' },
+      created,
+      author: { id: 'user-1', name: 'Jane' },
     });
-    expect(repo.save).toHaveBeenCalledWith(review);
   });
 
   it('does not save a review for a store that does not exist', async () => {
@@ -57,104 +93,89 @@ describe('ReviewService', () => {
     await expect(
       service.create('store-1', { text: 'Hi', rating: 3 }, author),
     ).rejects.toBeInstanceOf(NotFoundException);
-    expect(repo.save).not.toHaveBeenCalled();
+    expect(review.create).not.toHaveBeenCalled();
   });
 
-  const existing = () =>
-    Object.assign(new Review(), {
-      id: 'review-1',
-      text: 'Great coffee',
-      rating: 4,
-      author,
-    });
-
   describe('update', () => {
-    it('looks the review up in the given store, with its author', async () => {
-      repo.findOne.mockResolvedValue(existing());
-
+    it('looks the review up in the given store', async () => {
       await service.update('store-1', 'review-1', {}, author);
 
-      expect(repo.findOne).toHaveBeenCalledWith({
-        where: { id: 'review-1', store: { id: 'store-1' } },
-        relations: ['author'],
-      });
+      expect(review.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'review-1', storeId: 'store-1' },
+        }),
+      );
     });
 
     it.each([
-      [
-        { text: 'Even better', rating: 5 },
-        { text: 'Even better', rating: 5 },
-      ],
-      [{ rating: 2 }, { text: 'Great coffee', rating: 2 }],
-      [{ text: 'Changed' }, { text: 'Changed', rating: 4 }],
-    ])('applies %j, keeping the rest', async (changes, expected) => {
-      repo.findOne.mockResolvedValue(existing());
+      [{ text: 'Even better', rating: 5 }],
+      [{ rating: 2 }],
+      [{ text: 'Changed' }],
+    ])('writes only the fields sent: %j', async (changes) => {
+      await service.update('store-1', 'review-1', changes, author);
 
-      const review = await service.update(
+      // Prisma leaves fields that are undefined unchanged.
+      expect(review.update.mock.calls[0][0]).toMatchObject({
+        where: { id: 'review-1' },
+        data: { text: undefined, rating: undefined, ...changes },
+      });
+    });
+
+    it('returns the updated review without its foreign keys', async () => {
+      const result = await service.update(
         'store-1',
         'review-1',
-        changes,
+        { rating: 2 },
         author,
       );
 
-      expect(review).toMatchObject(expected);
-      expect(repo.save).toHaveBeenCalledWith(review);
+      expect(result).toEqual({
+        id: 'review-1',
+        text: 'Great coffee',
+        rating: 2,
+        created,
+        author: { id: 'user-1', name: 'Jane' },
+      });
     });
 
     it('throws NotFoundException when the store has no such review', async () => {
-      repo.findOne.mockResolvedValue(null);
+      review.findFirst.mockResolvedValue(null);
 
       await expect(
         service.update('store-1', 'review-1', { rating: 1 }, author),
       ).rejects.toBeInstanceOf(NotFoundException);
-      expect(repo.save).not.toHaveBeenCalled();
+      expect(review.update).not.toHaveBeenCalled();
     });
 
     it('forbids anyone but the author', async () => {
-      repo.findOne.mockResolvedValue(existing());
-
       await expect(
-        service.update(
-          'store-1',
-          'review-1',
-          { rating: 1 },
-          Object.assign(new User(), { id: 'user-2' }),
-        ),
+        service.update('store-1', 'review-1', { rating: 1 }, otherUser),
       ).rejects.toBeInstanceOf(ForbiddenException);
-      expect(repo.save).not.toHaveBeenCalled();
+      expect(review.update).not.toHaveBeenCalled();
     });
   });
 
   describe('remove', () => {
     it("removes the author's review", async () => {
-      const review = existing();
-      repo.findOne.mockResolvedValue(review);
-
       await service.remove('store-1', 'review-1', author);
 
-      expect(repo.remove).toHaveBeenCalledWith(review);
+      expect(review.delete).toHaveBeenCalledWith({ where: { id: 'review-1' } });
     });
 
     it('forbids anyone but the author', async () => {
-      repo.findOne.mockResolvedValue(existing());
-
       await expect(
-        service.remove(
-          'store-1',
-          'review-1',
-          Object.assign(new User(), { id: 'user-2' }),
-        ),
+        service.remove('store-1', 'review-1', otherUser),
       ).rejects.toBeInstanceOf(ForbiddenException);
-      expect(repo.remove).not.toHaveBeenCalled();
+      expect(review.delete).not.toHaveBeenCalled();
     });
 
     it('throws NotFoundException when the store has no such review', async () => {
-      repo.findOne.mockResolvedValue(null);
+      review.findFirst.mockResolvedValue(null);
 
       await expect(
         service.remove('store-1', 'review-1', author),
       ).rejects.toBeInstanceOf(NotFoundException);
-      expect(repo.remove).not.toHaveBeenCalled();
+      expect(review.delete).not.toHaveBeenCalled();
     });
   });
 });

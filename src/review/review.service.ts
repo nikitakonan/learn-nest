@@ -3,35 +3,38 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Repository } from 'typeorm';
-import { Review } from './entities/review.entity';
-import { InjectRepository } from '@nestjs/typeorm';
-import { CreateReviewDto } from './dto/create-review.dto';
-import { UpdateReviewDto } from './dto/update-review.dto';
-import { User } from '../user/entities/user.entity';
-import { Store } from '../store/entities/store.entity';
+import type { User } from '../generated/prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
 import { StoreService } from '../store/store.service';
+import { CreateReviewDto } from './dto/create-review.dto';
+import { ReviewDto } from './dto/review.dto';
+import { UpdateReviewDto } from './dto/update-review.dto';
+import { reviewInclude, toReviewDto } from './review.mapper';
 
 @Injectable()
 export class ReviewService {
   constructor(
-    @InjectRepository(Review) private reviewRepository: Repository<Review>,
+    private readonly prisma: PrismaService,
     private readonly storeService: StoreService,
   ) {}
 
   async create(
     storeId: string,
-    createReviewDto: CreateReviewDto,
+    { text, rating }: CreateReviewDto,
     user: User,
-  ): Promise<Review> {
+  ): Promise<ReviewDto> {
     await this.storeService.ensureExists(storeId);
 
-    const review = new Review();
-    review.text = createReviewDto.text;
-    review.rating = createReviewDto.rating;
-    review.author = user;
-    review.store = { id: storeId } as Store;
-    return this.reviewRepository.save(review);
+    const review = await this.prisma.review.create({
+      data: {
+        text,
+        rating,
+        author: { connect: { id: user.id } },
+        store: { connect: { id: storeId } },
+      },
+      include: reviewInclude,
+    });
+    return toReviewDto(review);
   }
 
   async update(
@@ -39,41 +42,39 @@ export class ReviewService {
     id: string,
     { text, rating }: UpdateReviewDto,
     user: User,
-  ): Promise<Review> {
-    const review = await this.findOwnedReview(storeId, id, user);
-    if (text !== undefined) {
-      review.text = text;
-    }
-    if (rating !== undefined) {
-      review.rating = rating;
-    }
-    return this.reviewRepository.save(review);
+  ): Promise<ReviewDto> {
+    await this.ensureOwnedReview(storeId, id, user);
+    const review = await this.prisma.review.update({
+      where: { id },
+      data: { text, rating },
+      include: reviewInclude,
+    });
+    return toReviewDto(review);
   }
 
   async remove(storeId: string, id: string, user: User): Promise<void> {
-    const review = await this.findOwnedReview(storeId, id, user);
-    await this.reviewRepository.remove(review);
+    await this.ensureOwnedReview(storeId, id, user);
+    await this.prisma.review.delete({ where: { id } });
   }
 
   /**
-   * The review `id` of store `storeId`, if `user` wrote it. Only the review's
-   * author may change it, not the store's author.
+   * Throws unless review `id` of store `storeId` exists and `user` wrote it.
+   * Only the review's author may change it, not the store's author.
    */
-  private async findOwnedReview(
+  private async ensureOwnedReview(
     storeId: string,
     id: string,
     user: User,
-  ): Promise<Review> {
-    const review = await this.reviewRepository.findOne({
-      where: { id, store: { id: storeId } },
-      relations: ['author'],
+  ): Promise<void> {
+    const review = await this.prisma.review.findFirst({
+      where: { id, storeId },
+      select: { authorId: true },
     });
     if (!review) {
       throw new NotFoundException(`Review ${id} not found`);
     }
-    if (review.author?.id !== user.id) {
+    if (review.authorId !== user.id) {
       throw new ForbiddenException('Only the author can modify this review');
     }
-    return review;
   }
 }

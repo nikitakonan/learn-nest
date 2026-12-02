@@ -4,29 +4,30 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { CreateStoreDto } from './dto/create-store.dto';
-import { UpdateStoreDto } from './dto/update-store.dto';
-import { PageStoresDto } from './dto/page-stores.dto';
-import { Store } from './entities/store.entity';
-import { InjectRepository } from '@nestjs/typeorm';
-import { FindOptionsWhere, Repository, In, Like, Not } from 'typeorm';
 import slug from 'slug';
-import { Tag } from './entities/tag.entity';
-import { User } from '../user/entities/user.entity';
-import { Location } from './entities/Location';
-import { PhotoService } from './photo.service';
-import { TopStoreDto } from './dto/top-store.dto';
-import { TagCountDto, TagsPageDto } from './dto/tags-page.dto';
-import { Review } from '../review/entities/review.entity';
+import { Prisma } from '../generated/prisma/client';
+import type { User } from '../generated/prisma/client';
 import { isUniqueViolation } from '../common/database/is-unique-violation';
+import { PrismaService } from '../prisma/prisma.service';
+import { CreateStoreDto } from './dto/create-store.dto';
+import { PageStoresDto } from './dto/page-stores.dto';
+import { StoreDetailsDto, StoreDto } from './dto/store.dto';
+import { TagCountDto, TagsPageDto } from './dto/tags-page.dto';
+import { TopStoreDto } from './dto/top-store.dto';
+import { UpdateStoreDto } from './dto/update-store.dto';
+import { PhotoService } from './photo.service';
+import {
+  storeDetailsInclude,
+  storeInclude,
+  StoreWithRelations,
+  toStoreDetailsDto,
+  toStoreDto,
+} from './store.mapper';
 
 @Injectable()
 export class StoreService {
   constructor(
-    @InjectRepository(Store)
-    private readonly storeRepository: Repository<Store>,
-    @InjectRepository(Tag)
-    private readonly tagRepository: Repository<Tag>,
+    private readonly prisma: PrismaService,
     private readonly photoService: PhotoService,
   ) {}
 
@@ -34,27 +35,38 @@ export class StoreService {
     createStoreDto: CreateStoreDto,
     user: User,
     photo?: string,
-  ): Promise<Store> {
-    const store = new Store();
-    store.location = new Location();
-    store.location.address = createStoreDto.address;
-    store.location.coordinates = [createStoreDto.lng, createStoreDto.lat];
-    store.description = createStoreDto.description;
-    store.name = createStoreDto.name;
-    store.photo = photo;
-    store.author = user;
+  ): Promise<StoreDto> {
+    const { name, description, address, lat, lng } = createStoreDto;
+    const tags = await this.findOrCreateTags(createStoreDto.tags);
 
-    store.tags = await this.findOrCreateTags(createStoreDto.tags);
-    store.slug = await this.generateSlug(createStoreDto.name);
-
-    return this.saveWithUniqueSlug(store);
+    const store = await this.saveWithUniqueSlug(
+      name,
+      undefined,
+      await this.generateSlug(name),
+      (slug) =>
+        this.prisma.store.create({
+          data: {
+            name,
+            slug,
+            description,
+            photo,
+            address,
+            lat,
+            lng,
+            author: { connect: { id: user.id } },
+            tags: { connect: tags },
+          },
+          include: storeInclude,
+        }),
+    );
+    return toStoreDto(store);
   }
 
   /**
-   * The tags with these names, creating the ones that don't exist. Names match
-   * case-insensitively; a new tag is spelt as it was first sent.
+   * The IDs of the tags with these names, creating the ones that don't exist.
+   * Names match case-insensitively; a new tag is spelt as it was first sent.
    */
-  private async findOrCreateTags(names: string[]): Promise<Tag[]> {
+  private async findOrCreateTags(names: string[]): Promise<{ id: string }[]> {
     const byKey = new Map<string, string>();
     for (const name of names) {
       const key = name.toLowerCase();
@@ -66,14 +78,14 @@ export class StoreService {
 
     // ON CONFLICT DO NOTHING: a tag that exists in any case, or that another
     // request creates at the same moment, is left as it is and read back below.
-    await this.tagRepository
-      .createQueryBuilder()
-      .insert()
-      .into(Tag)
-      .values(unique.map((name) => ({ name })))
-      .orIgnore()
-      .execute();
-    return this.tagRepository.findBy({ name: In(unique) });
+    await this.prisma.tag.createMany({
+      data: unique.map((name) => ({ name })),
+      skipDuplicates: true,
+    });
+    return this.prisma.tag.findMany({
+      where: { name: { in: unique } },
+      select: { id: true },
+    });
   }
 
   /**
@@ -84,12 +96,13 @@ export class StoreService {
    */
   private async generateSlug(name: string, excludeId?: string) {
     const base = slug(name);
-    const notThisStore = excludeId ? { id: Not(excludeId) } : {};
-    const escaped = base.replace(/[\\%_]/g, '\\$&');
-    const stores = await this.storeRepository.findBy([
-      { slug: base, ...notThisStore },
-      { slug: Like(`${escaped}-%`), ...notThisStore },
-    ]);
+    const stores = await this.prisma.store.findMany({
+      where: {
+        OR: [{ slug: base }, { slug: { startsWith: `${base}-` } }],
+        ...(excludeId && { id: { not: excludeId } }),
+      },
+      select: { slug: true },
+    });
 
     // `coffee-corner` counts as number 1; `coffee-corner-shop` doesn't count.
     const numbers = stores
@@ -102,18 +115,30 @@ export class StoreService {
   }
 
   /**
-   * Saves the store, choosing its slug again if another request took it in the
-   * meantime (the slug column is unique).
+   * Runs `save` with `slug`, choosing the slug again from `name` if another
+   * request took it in the meantime (the slug column is unique). An undefined
+   * slug leaves the store's slug as it is.
    */
-  private async saveWithUniqueSlug(store: Store, attempts = 3): Promise<Store> {
+  private async saveWithUniqueSlug<T>(
+    name: string,
+    excludeId: string | undefined,
+    slug: string | undefined,
+    save: (slug: string | undefined) => Promise<T>,
+    attempts = 3,
+  ): Promise<T> {
     for (let attempt = 1; ; attempt++) {
       try {
-        return await this.storeRepository.save(store);
+        return await save(slug);
       } catch (error) {
-        if (!isUniqueViolation(error) || attempt >= attempts) {
+        // Without a new slug, the violation isn't about the slug.
+        if (
+          !isUniqueViolation(error) ||
+          slug === undefined ||
+          attempt >= attempts
+        ) {
           throw error;
         }
-        store.slug = await this.generateSlug(store.name, store.id);
+        slug = await this.generateSlug(name, excludeId);
       }
     }
   }
@@ -125,12 +150,15 @@ export class StoreService {
     const limit = 4;
     const skip = page * limit - limit;
 
-    const [stores, count] = await this.storeRepository.findAndCount({
-      skip,
-      take: limit,
-      order: { created: 'desc' },
-      relations: ['tags', 'author'],
-    });
+    const [stores, count] = await Promise.all([
+      this.prisma.store.findMany({
+        skip,
+        take: limit,
+        orderBy: { created: 'desc' },
+        include: storeInclude,
+      }),
+      this.prisma.store.count(),
+    ]);
 
     const pages = Math.ceil(count / limit);
 
@@ -139,7 +167,7 @@ export class StoreService {
       throw new BadRequestException(`No such page ${page}`);
     }
     return {
-      data: stores,
+      data: stores.map(toStoreDto),
       paging: {
         page,
         pages,
@@ -150,42 +178,28 @@ export class StoreService {
 
   /** Top 8 stores by average rating, counting only stores with 2+ reviews. */
   async findTop(): Promise<TopStoreDto[]> {
-    const ratings: {
-      id: string;
-      averageRating: string;
-      reviewCount: string;
-    }[] = await this.storeRepository
-      .createQueryBuilder('store')
-      .innerJoin(Review, 'review', 'review.store = store.id')
-      .select('store.id', 'id')
-      .addSelect('AVG(review.rating)', 'averageRating')
-      .addSelect('COUNT(review.id)', 'reviewCount')
-      .groupBy('store.id')
-      .having('COUNT(review.id) >= 2')
-      .orderBy('"averageRating"', 'DESC')
-      .limit(8)
-      .getRawMany();
-
-    const stores = await this.storeRepository.find({
-      where: { id: In(ratings.map((r) => r.id)) },
-      relations: ['tags', 'author'],
+    const ratings = await this.prisma.review.groupBy({
+      by: ['storeId'],
+      _avg: { rating: true },
+      _count: { _all: true },
+      having: { storeId: { _count: { gte: 2 } } },
+      orderBy: { _avg: { rating: 'desc' } },
+      take: 8,
     });
-    const storesById = new Map(stores.map((store) => [store.id, store]));
 
-    // Postgres returns AVG/COUNT as strings; keep the rating order from the query.
-    return ratings.map((r) =>
-      Object.assign(storesById.get(r.id), {
-        averageRating: Number(r.averageRating),
-        reviewCount: Number(r.reviewCount),
-      }),
-    );
+    const stores = await this.findByIds(ratings.map((r) => r.storeId));
+    return ratings.map((r, i) => ({
+      ...stores[i],
+      averageRating: r._avg.rating,
+      reviewCount: r._count._all,
+    }));
   }
 
   /**
    * Full-text search on name (ranked higher) and description, up to 5 results.
    * Each word also matches as a prefix ("coff" finds "coffee"), for type-ahead.
    */
-  async search(q: string): Promise<Store[]> {
+  async search(q: string): Promise<StoreDto[]> {
     // Split on anything but letters and digits, as Postgres does ("o'brien" →
     // "o", "brien"), so user input can't break to_tsquery syntax.
     const words = q.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
@@ -194,101 +208,94 @@ export class StoreService {
     }
     const query = words.map((word) => `${word}:*`).join(' & ');
 
-    const vector = `setweight(to_tsvector('english', store.name), 'A') || setweight(to_tsvector('english', store.description), 'B')`;
-    return this.storeRepository
-      .createQueryBuilder('store')
-      .where(`${vector} @@ to_tsquery('english', :query)`, { query })
-      .orderBy(`ts_rank(${vector}, to_tsquery('english', :query))`, 'DESC')
-      .limit(5)
-      .getMany();
+    const vector = Prisma.sql`setweight(to_tsvector('english', name), 'A') || setweight(to_tsvector('english', description), 'B')`;
+    const tsquery = Prisma.sql`to_tsquery('english', ${query})`;
+    const rows = await this.prisma.$queryRaw<{ id: string }[]>`
+      SELECT id FROM store
+      WHERE ${vector} @@ ${tsquery}
+      ORDER BY ts_rank(${vector}, ${tsquery}) DESC
+      LIMIT 5`;
+    return this.findByIds(rows.map((row) => row.id));
   }
 
   /**
    * Up to 10 stores within 10 km of the given point, closest first. Uses PostGIS
    * like learn-node's Mongo $near query, so the spatial index is used.
    */
-  async findNear(lat: number, lng: number): Promise<Store[]> {
+  async findNear(lat: number, lng: number): Promise<StoreDto[]> {
     // ST_MakePoint takes (x, y) = (lng, lat). Geography distances are in meters.
-    const origin = `ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography`;
-    return this.storeRepository
-      .createQueryBuilder('store')
-      .where(`ST_DWithin(store.coordinates, ${origin}, :maxDistanceMeters)`, {
-        lat,
-        lng,
-        maxDistanceMeters: 10_000,
-      })
-      .orderBy(`ST_Distance(store.coordinates, ${origin})`, 'ASC')
-      .limit(10)
-      .getMany();
+    const origin = Prisma.sql`ST_SetSRID(ST_MakePoint(${lng}::float8, ${lat}::float8), 4326)::geography`;
+    const maxDistanceMeters = 10_000;
+    const rows = await this.prisma.$queryRaw<{ id: string }[]>`
+      SELECT id FROM store
+      WHERE ST_DWithin(coordinates, ${origin}, ${maxDistanceMeters}::float8)
+      ORDER BY ST_Distance(coordinates, ${origin})
+      LIMIT 10`;
+    return this.findByIds(rows.map((row) => row.id));
+  }
+
+  /** The stores with these IDs, in the same order. */
+  private async findByIds(ids: string[]): Promise<StoreDto[]> {
+    if (!ids.length) {
+      return [];
+    }
+    const stores = await this.prisma.store.findMany({
+      where: { id: { in: ids } },
+      include: storeInclude,
+    });
+    const byId = new Map(stores.map((store) => [store.id, store]));
+    return ids.map((id) => toStoreDto(byId.get(id)));
   }
 
   async findByTag(tag?: string): Promise<TagsPageDto> {
-    const storesQuery = this.storeRepository
-      .createQueryBuilder('store')
-      .leftJoinAndSelect('store.tags', 'tags')
-      .leftJoinAndSelect('store.author', 'author')
-      .orderBy('store.created', 'DESC');
-    if (tag) {
-      // Filter through a separate join so each store still lists all its tags.
-      storesQuery.innerJoin(
-        'store.tags',
-        'filterTag',
-        'filterTag.name = :tag',
-        {
-          tag,
-        },
-      );
-    }
-
     const [tags, stores] = await Promise.all([
       this.getTagsList(),
-      storesQuery.getMany(),
+      this.prisma.store.findMany({
+        // Each store still lists all its tags, not only the one filtered on.
+        where: tag ? { tags: { some: { name: tag } } } : {},
+        orderBy: { created: 'desc' },
+        include: storeInclude,
+      }),
     ]);
-    return { tags, tag, stores };
+    return { tags, tag, stores: stores.map(toStoreDto) };
   }
 
+  /** Every tag that a store uses, most used first. */
   private async getTagsList(): Promise<TagCountDto[]> {
-    const rows: { name: string; count: string }[] = await this.storeRepository
-      .createQueryBuilder('store')
-      .innerJoin('store.tags', 'tag')
-      .select('tag.name', 'name')
-      .addSelect('COUNT(store.id)', 'count')
-      .groupBy('tag.name')
-      .orderBy('count', 'DESC')
-      .addOrderBy('name', 'ASC')
-      .getRawMany();
-    return rows.map((row) => ({ name: row.name, count: Number(row.count) }));
+    const tags = await this.prisma.tag.findMany({
+      where: { stores: { some: {} } },
+      select: { name: true, _count: { select: { stores: true } } },
+      orderBy: [{ stores: { _count: 'desc' } }, { name: 'asc' }],
+    });
+    return tags.map((tag) => ({ name: tag.name, count: tag._count.stores }));
   }
 
-  async findOne(id: string): Promise<Store> {
-    const store = await this.findOneWithDetails({ id });
+  async findOne(id: string): Promise<StoreDetailsDto> {
+    const store = await this.prisma.store.findUnique({
+      where: { id },
+      include: storeDetailsInclude,
+    });
     if (!store) {
       throw new NotFoundException(`Store ${id} not found`);
     }
-    return store;
+    return toStoreDetailsDto(store);
   }
 
   async ensureExists(id: string): Promise<void> {
-    if (!(await this.storeRepository.existsBy({ id }))) {
+    if (!(await this.prisma.store.count({ where: { id } }))) {
       throw new NotFoundException(`Store ${id} not found`);
     }
   }
 
-  async findBySlug(slug: string): Promise<Store> {
-    const store = await this.findOneWithDetails({ slug });
+  async findBySlug(slug: string): Promise<StoreDetailsDto> {
+    const store = await this.prisma.store.findUnique({
+      where: { slug },
+      include: storeDetailsInclude,
+    });
     if (!store) {
       throw new NotFoundException(`Store '${slug}' not found`);
     }
-    return store;
-  }
-
-  /** A single store with its tags, author and reviews (newest first). */
-  private findOneWithDetails(where: FindOptionsWhere<Store>) {
-    return this.storeRepository.findOne({
-      where,
-      relations: ['tags', 'author', 'reviews', 'reviews.author'],
-      order: { reviews: { created: 'DESC' } },
-    });
+    return toStoreDetailsDto(store);
   }
 
   async update(
@@ -296,70 +303,66 @@ export class StoreService {
     updateStoreDto: UpdateStoreDto,
     user: User,
     file?: Express.Multer.File,
-  ): Promise<Store> {
+  ): Promise<StoreDto> {
     const { name, description, address, lat, lng, tags } = updateStoreDto;
     if ((lat === undefined) !== (lng === undefined)) {
       throw new BadRequestException('lat and lng must be sent together');
     }
 
-    const store = await this.findOwnedStore(id, user, ['tags', 'author']);
+    const store = await this.findOwnedStore(id, user);
 
-    if (name !== undefined && name !== store.name) {
-      store.name = name;
-      store.slug = await this.generateSlug(name, id);
-    }
-    if (description !== undefined) {
-      store.description = description;
-    }
-    if (address !== undefined) {
-      store.location = { ...store.location, address };
-    }
-    if (lat !== undefined) {
-      store.location = { ...store.location, coordinates: [lng, lat] };
+    const data: Prisma.StoreUpdateInput = { description, address, lat, lng };
+    const nameChanged = name !== undefined && name !== store.name;
+    if (nameChanged) {
+      data.name = name;
     }
     if (tags !== undefined) {
-      store.tags = await this.findOrCreateTags(tags);
+      data.tags = { set: await this.findOrCreateTags(tags) };
     }
     // Upload only after the ownership check so rejected requests leave no files behind.
-    const oldPhoto = store.photo;
     const photo = await this.photoService.resizeAndUpload(file);
     if (photo) {
-      store.photo = photo;
+      data.photo = photo;
     }
 
-    let saved: Store;
+    let saved: StoreWithRelations;
     try {
-      saved = await this.saveWithUniqueSlug(store);
+      saved = await this.saveWithUniqueSlug(
+        name,
+        id,
+        nameChanged ? await this.generateSlug(name, id) : undefined,
+        (slug) =>
+          this.prisma.store.update({
+            where: { id },
+            data: { ...data, slug },
+            include: storeInclude,
+          }),
+      );
     } catch (error) {
       await this.photoService.delete(photo);
       throw error;
     }
     if (photo) {
-      await this.photoService.delete(oldPhoto);
+      await this.photoService.delete(store.photo);
     }
-    return saved;
+    return toStoreDto(saved);
   }
 
   async remove(id: string, user: User): Promise<void> {
-    const store = await this.findOwnedStore(id, user);
-    const { photo } = store;
-    await this.storeRepository.remove(store);
+    const { photo } = await this.findOwnedStore(id, user);
+    await this.prisma.store.delete({ where: { id } });
     await this.photoService.delete(photo);
   }
 
-  private async findOwnedStore(
-    id: string,
-    user: User,
-    relations: string[] = ['author'],
-  ): Promise<Store> {
-    const store = await this.storeRepository.findOne({
+  private async findOwnedStore(id: string, user: User) {
+    const store = await this.prisma.store.findUnique({
       where: { id },
-      relations,
+      select: { name: true, photo: true, authorId: true },
     });
     if (!store) {
       throw new NotFoundException(`Store ${id} not found`);
     }
-    if (store.author?.id !== user.id) {
+    if (store.authorId !== user.id) {
       throw new ForbiddenException('Only the author can modify this store');
     }
     return store;

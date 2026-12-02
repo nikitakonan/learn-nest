@@ -1,6 +1,6 @@
-import { Store } from '../entities/store.entity';
+import { StoreDto } from './store.dto';
 
-export class TopStoreDto extends Store {
+export class TopStoreDto extends StoreDto {
   averageRating: number;
   reviewCount: number;
 }
