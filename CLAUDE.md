@@ -12,7 +12,7 @@ The package manager is **pnpm**. Ignore the `npm` commands in the boilerplate RE
 
 ```bash
 pnpm install                   # also runs `prisma generate`
-pnpm start:dev                 # watch mode; Swagger UI at http://localhost:$PORT/api/docs
+pnpm start:dev                 # watch mode; Swagger UI at http://localhost:$PORT/api/docs (not in production)
 pnpm build                     # nest build -> dist/
 pnpm lint                      # eslint --fix over src/ and test/
 pnpm lint:check                # eslint without --fix, as CI runs it
@@ -59,6 +59,7 @@ Config is loaded through `ConfigModule` (global) from `.env.development.local`, 
 - `UPLOADS_FOLDER`: where resized store photos are written, normally inside `public/uploads`
 - `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASS`, `MAIL_FROM`: SMTP for `MailService`. Without `MAIL_HOST`, emails are logged instead of sent, and only the subject is logged in production. `MAIL_HOST` and `MAIL_FROM` are required in production
 - `PASSWORD_RESET_URL`: the base URL for reset links; the token is appended as the last path segment. Required in production, and must use https there
+- `CORS_ORIGINS`: optional, comma-separated origins allowed to call the API cross-origin (for a client in local development). Unset means no CORS, since the client is served from the same origin
 
 ## Database
 
@@ -79,7 +80,9 @@ Config is loaded through `ConfigModule` (global) from `.env.development.local`, 
   - There are no server-side sessions or cookies; auth is stateless.
 - **Rate limits:** `ThrottlerGuard` from `@nestjs/throttler` is a global guard (in [src/app.module.ts](src/app.module.ts)). It counts requests per client IP and per route, in memory, so it assumes one instance. The limits are in [src/common/rate-limits.ts](src/common/rate-limits.ts): `default` applies everywhere, and the auth routes override it with `@Throttle({ default: RATE_LIMITS.<route> })`. `GET /health` has `@SkipThrottle()`. `configureApp()` sets Express's `trust proxy` to 1, because production runs behind one nginx, so `req.ip` is the client's address from `X-Forwarded-For`. Controllers document the 429 with `@ApiTooManyRequests()`.
 - **Validation:** a global `ValidationPipe` is configured with `whitelist`, `forbidNonWhitelisted` and `transform`. DTOs use class-validator. Unknown body fields are rejected with 400.
+- **Security headers and CORS:** `configureApp()` adds `helmet` with its defaults, except `Cross-Origin-Resource-Policy: same-site` so a dev client on another port can load photos. CORS is enabled only for the origins in `CORS_ORIGINS`.
 - **Swagger:**
+  - `setupSwagger()` in [src/swagger.ts](src/swagger.ts) serves it at `/api/docs`. `configureApp()` calls it except when `NODE_ENV=production`, so the e2e tests can reach it.
   - The `@nestjs/swagger` CLI plugin is enabled in `nest-cli.json` with `classValidatorShim` and `introspectComments`, so DTO properties are documented automatically.
   - Error responses are documented with the shared decorators in [src/common/decorators/api-errors.decorator.ts](src/common/decorators/api-errors.decorator.ts): `ApiAuth`, `ApiBadRequest`, `ApiNotFound` and `ApiServerError`, which all use `ErrorResponseDto`. Follow this pattern for new routes. Pair `@UseGuards(JwtAuthGuard)` with `@ApiAuth()`.
 - **Stores:**

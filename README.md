@@ -74,6 +74,10 @@ MAIL_FROM="Learn Nest <noreply@example.com>"
 # Base URL of the page that handles password reset links; the token is appended
 # as the last path segment. Defaults to http://localhost:$PORT/api/auth/reset.
 PASSWORD_RESET_URL=http://localhost:3000/api/auth/reset
+
+# Optional. Origins allowed to call the API from another origin (CORS),
+# comma-separated. Leave unset when the client is served from the same origin.
+# CORS_ORIGINS=http://localhost:5173
 ```
 
 The app checks these at startup and refuses to start if one is missing or invalid, listing every problem (see [src/config/env.validation.ts](src/config/env.validation.ts)). `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN` and `UPLOADS_FOLDER` are always required. With `NODE_ENV=production`, `MAIL_HOST`, `MAIL_FROM` and an https `PASSWORD_RESET_URL` are required too, and `JWT_SECRET` must be at least 32 characters (`openssl rand -base64 48`). `JWT_EXPIRES_IN` needs a unit (`1h`, `1d`): a bare number would mean milliseconds.
@@ -115,7 +119,9 @@ The app listens on `PORT` (default `3000`). The API is under `/api`, `GET /healt
 
 ## API
 
-Interactive Swagger docs are available at **`http://localhost:3000/api/docs`**.
+Interactive Swagger docs are available at **`http://localhost:3000/api/docs`** (the OpenAPI JSON at `/api/docs-json`). They are not served when `NODE_ENV=production`.
+
+Every response carries security headers from `helmet` (HSTS, a CSP, `X-Content-Type-Options` and so on). CORS is off unless `CORS_ORIGINS` lists the origins to allow.
 
 Every path below is under `/api`: for example, log in with `POST /api/auth/login`. The paths outside `/api` are left to the web client, which is served from the same domain.
 

@@ -1,6 +1,6 @@
 // class-transformer reads the property types from it to convert PORT and MAIL_PORT.
 import 'reflect-metadata';
-import { plainToInstance } from 'class-transformer';
+import { plainToInstance, Transform } from 'class-transformer';
 import {
   IsIn,
   IsInt,
@@ -96,6 +96,32 @@ export class EnvironmentVariables {
     protocols: ['http', 'https'],
   })
   PASSWORD_RESET_URL?: string;
+
+  // Origins allowed to call the API from another origin, comma-separated
+  // (e.g. "http://localhost:5173"). Unset means none: the client is served
+  // from the same origin and needs no CORS.
+  @IsOptional()
+  @Transform(({ value }) =>
+    typeof value === 'string'
+      ? value
+          .split(',')
+          .map((origin) => origin.trim())
+          .filter(Boolean)
+      : value,
+  )
+  @IsUrl(
+    {
+      require_protocol: true,
+      require_tld: false,
+      protocols: ['http', 'https'],
+    },
+    {
+      each: true,
+      message:
+        'CORS_ORIGINS must be a comma-separated list of origins such as http://localhost:5173',
+    },
+  )
+  CORS_ORIGINS?: string[];
 }
 
 /**

@@ -181,6 +181,33 @@ describe('validateEnv', () => {
     });
   });
 
+  describe('CORS_ORIGINS', () => {
+    it('is optional', () => {
+      expect(validateEnv(development).CORS_ORIGINS).toBeUndefined();
+    });
+
+    it('is read as a comma-separated list of origins', () => {
+      const env = validateEnv({
+        ...development,
+        CORS_ORIGINS: 'http://localhost:5173, https://staging.example.com',
+      });
+
+      expect(env.CORS_ORIGINS).toEqual([
+        'http://localhost:5173',
+        'https://staging.example.com',
+      ]);
+    });
+
+    it.each(['*', 'localhost:5173', 'http://localhost:5173,ftp://x.com'])(
+      'rejects %j',
+      (value) => {
+        expect(problemsWith({ ...development, CORS_ORIGINS: value })).toContain(
+          'CORS_ORIGINS must be a comma-separated list of origins',
+        );
+      },
+    );
+  });
+
   it.each([
     ['NODE_ENV', 'staging'],
     ['PORT', '0'],
