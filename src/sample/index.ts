@@ -5,8 +5,16 @@ import tags from './tags';
 import users from './users';
 import stores from './stores';
 import reviews from './reviews';
+import { assertSeedAllowed } from './seed-guard';
 
-config({ path: './.env.development.local' });
+config({ path: './.env.development.local', quiet: true });
+// Before connecting: this script deletes every row.
+try {
+  assertSeedAllowed(process.env);
+} catch (error) {
+  console.error((error as Error).message);
+  process.exit(1);
+}
 
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
@@ -92,5 +100,8 @@ deleteAllData()
   .then(() => addUsers())
   .then(() => addStores())
   .then(() => addReviews())
-  .catch((err) => console.error('Seeding failed', err))
+  .catch((err) => {
+    console.error('Seeding failed', err);
+    process.exitCode = 1;
+  })
   .finally(() => prisma.$disconnect());

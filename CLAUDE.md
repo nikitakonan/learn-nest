@@ -22,7 +22,7 @@ pnpm test                      # unit tests (*.spec.ts under src/)
 pnpm test store/store.service   # run spec files whose path contains this filter (no `--`)
 pnpm test -t "StoreService"     # run tests by name
 pnpm test:e2e                  # test/*.e2e-spec.ts, against a PostGIS container (needs Docker)
-pnpm build && pnpm sample      # empty the DB and seed it from src/sample/ (runs dist/sample/index.js)
+pnpm build && pnpm sample      # empty the DB and seed it from src/sample/ (runs dist/sample/index.js; refuses when NODE_ENV=production)
 pnpm db:migrate                # prisma migrate dev: apply migrations; with --name <x>, create one from schema changes
 pnpm db:deploy                 # prisma migrate deploy: apply pending migrations (production)
 pnpm db:generate               # regenerate the client after editing prisma/schema.prisma
@@ -72,9 +72,9 @@ Config is loaded through `ConfigModule` (global) from `.env.development.local`, 
 ## Architecture
 
 - **Routes:** every controller route is under the global `/api` prefix (set in [src/configure-app.ts](src/configure-app.ts)), except `GET /health`. Controllers declare paths without it (`@Controller('stores')`), but tests and docs use the full path (`/api/stores`). The rest of the URL space belongs to the web client, served from the same domain.
-- **Modules:** `store`, `review`, `user` and `auth` are feature modules. `PrismaModule` is global, so services inject `PrismaService` without importing it.
+- **Modules:** `store`, `review`, `user` and `auth` are feature modules. `PrismaModule` is global, so services inject `PrismaService` without importing it. When you add a model, add it to [src/sample/index.ts](src/sample/index.ts) if the seed script needs it, and to the `TRUNCATE` in `reset()` in [test/utils/test-app.ts](test/utils/test-app.ts).
 - **Emails** are stored and compared in lowercase. `UserService` applies `normalizeEmail()` to every email it saves or looks up, so callers pass emails as typed. Don't lowercase them in DTOs as well.
-- **Shutdown:** `main.ts` enables shutdown hooks, so SIGTERM lets requests in progress finish. Release resources that requests use (such as the database pool) in `onApplicationShutdown`, which runs after the HTTP server has closed, not in `onModuleDestroy`, which runs before. When you add a model, add it to [src/sample/index.ts](src/sample/index.ts) if the seed script needs it, and to the `TRUNCATE` in `reset()` in [test/utils/test-app.ts](test/utils/test-app.ts).
+- **Shutdown:** `main.ts` enables shutdown hooks, so SIGTERM lets requests in progress finish. Release resources that requests use (such as the database pool) in `onApplicationShutdown`, which runs after the HTTP server has closed, not in `onModuleDestroy`, which runs before.
 - **Responses:** Prisma returns plain objects, so nothing is hidden automatically. Services return DTOs built by mappers ([src/store/store.mapper.ts](src/store/store.mapper.ts), [src/review/review.mapper.ts](src/review/review.mapper.ts)), and authors are loaded with `authorSelect` (`id` and `name` only). Never return a `User` row: it has the password hash and reset token.
 - **Auth is JWT-based:**
   - `POST /auth/login` uses `LocalAuthGuard` (passport-local, which validates the email and bcrypt password) and returns `{ access_token, expiresIn, issued, user }`, where `user.hearts` is the list of hearted store IDs. `POST /auth/reset/:token` returns the same thing.

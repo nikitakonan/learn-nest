@@ -105,7 +105,7 @@ pnpm build
 pnpm sample
 ```
 
-This **deletes all data** and fills the database with the sample tags, users, stores and reviews from `src/sample/`.
+This **deletes all data** and fills the database with the sample tags, users, stores and reviews from `src/sample/`. It reads `.env.development.local`, but variables already set in the environment win, so it refuses to run when `NODE_ENV=production`.
 
 ## Running
 
