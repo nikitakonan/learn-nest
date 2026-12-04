@@ -9,6 +9,11 @@ async function bootstrap() {
     await NestFactory.create<NestExpressApplication>(AppModule),
   );
 
+  // On SIGTERM (docker stop) or SIGINT, stop taking connections, let requests
+  // in progress finish, then close the database pool, instead of exiting
+  // mid-request.
+  app.enableShutdownHooks();
+
   const config = app.get(ConfigService);
   const port = config.get<number>('PORT', 3000);
   await app.listen(port);
