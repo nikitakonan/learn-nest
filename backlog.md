@@ -22,7 +22,8 @@ Follow-ups found while porting `learn-node`. All features from the original are 
 
 ## Data consistency
 
-- [ ] **4. Lowercase emails**
+- [x] **4. Lowercase emails**
+  Done: `UserService` lowercases every email it saves or looks up (`normalizeEmail()`), which covers register, login, forgot password and account changes in one place. The migration `lowercase_user_emails` lowercases existing rows, and stops if two accounts differ only in case, so they can be merged by hand first.
   Emails are compared exactly as typed, so `Me@x.com` and `me@x.com` can register as two accounts. The original lowercased emails (`normalizeEmail`). Normalize the email in `RegisterUserDto`, `UpdateAccountDto`, `LoginDto` and `ForgotPasswordDto` (for example with a `@Transform`), and lowercase existing rows once.
 
 - [ ] **5. Make hearting safe against double requests**

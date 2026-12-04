@@ -14,12 +14,21 @@ export const toAccountDto = (user: User): AccountDto => ({
   email: user.email,
 });
 
+/**
+ * Emails are stored and looked up in lowercase, so the same address typed in
+ * another case finds the same account and can't register a second one. Every
+ * email that reaches the user table goes through here.
+ */
+export const normalizeEmail = (email: string): string => email.toLowerCase();
+
 @Injectable()
 export class UserService {
   constructor(private readonly prisma: PrismaService) {}
 
   async findByEmail(email: string): Promise<User | null> {
-    return this.prisma.user.findUnique({ where: { email } });
+    return this.prisma.user.findUnique({
+      where: { email: normalizeEmail(email) },
+    });
   }
 
   async findById(id: string): Promise<User | null> {
@@ -27,7 +36,8 @@ export class UserService {
   }
 
   /** Saves a new user. Throws 409 if the email is already registered. */
-  async create(user: Prisma.UserCreateInput): Promise<User> {
+  async create(input: Prisma.UserCreateInput): Promise<User> {
+    const user = { ...input, email: normalizeEmail(input.email) };
     if (await this.findByEmail(user.email)) {
       throw new ConflictException('That email is already registered');
     }
@@ -80,7 +90,11 @@ export class UserService {
     user: User,
     updateAccountDto: UpdateAccountDto,
   ): Promise<AccountDto> {
-    const { name, email } = updateAccountDto;
+    const { name } = updateAccountDto;
+    const email =
+      updateAccountDto.email === undefined
+        ? undefined
+        : normalizeEmail(updateAccountDto.email);
     const changes: Prisma.UserUpdateInput = {};
     if (name !== undefined) {
       changes.name = name;

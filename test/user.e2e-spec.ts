@@ -158,6 +158,18 @@ describe('User (e2e)', () => {
         .expect(401);
     });
 
+    it('saves a new email in lowercase', async () => {
+      const { body } = await update({ email: 'Janet@Example.COM' }).expect(200);
+
+      expect(body.email).toBe('janet@example.com');
+    });
+
+    it('rejects an email another user has, in any case, with 409', async () => {
+      const other = await newUser(testApp);
+
+      await update({ email: other.email.toUpperCase() }).expect(409);
+    });
+
     it('rejects an email another user has with 409', async () => {
       const other = await newUser(testApp);
 

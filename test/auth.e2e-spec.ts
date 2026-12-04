@@ -89,6 +89,55 @@ describe('Auth (e2e)', () => {
       expect(body.message).toBe('That email is already registered');
     });
 
+    describe('emails in another case', () => {
+      it('are saved in lowercase', async () => {
+        await register({
+          ...defaultUser,
+          email: 'Jane@Example.COM',
+          passwordConfirm: defaultUser.password,
+        }).expect(201);
+
+        const { body } = await login(
+          defaultUser.email,
+          defaultUser.password,
+        ).expect(200);
+        expect(body.user.email).toBe('jane@example.com');
+      });
+
+      it('log in to the same account', async () => {
+        const { user } = await registerAndLogin(testApp);
+
+        const { body } = await login(
+          'JANE@example.com',
+          defaultUser.password,
+        ).expect(200);
+        expect(body.user.id).toBe(user.id);
+      });
+
+      it('cannot register a second account', async () => {
+        await registerAndLogin(testApp);
+
+        await register({
+          ...defaultUser,
+          email: 'JANE@EXAMPLE.COM',
+          passwordConfirm: defaultUser.password,
+        }).expect(409);
+      });
+
+      it('get a password reset email', async () => {
+        await registerAndLogin(testApp);
+
+        await testApp
+          .http()
+          .post('/api/auth/forgot')
+          .send({ email: 'JANE@EXAMPLE.COM' })
+          .expect(200);
+        expect(testApp.mails.map((mail) => mail.to)).toEqual([
+          defaultUser.email,
+        ]);
+      });
+    });
+
     it.each([
       [
         'mismatched passwords',

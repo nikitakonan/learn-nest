@@ -51,6 +51,18 @@ describe('UserService', () => {
     service = moduleRef.get(UserService);
   });
 
+  describe('findByEmail', () => {
+    it('looks the email up in lowercase', async () => {
+      const jane = makeUser();
+      user.findUnique.mockResolvedValue(jane);
+
+      await expect(service.findByEmail('Jane@Example.COM')).resolves.toBe(jane);
+      expect(user.findUnique).toHaveBeenCalledWith({
+        where: { email: 'jane@example.com' },
+      });
+    });
+  });
+
   describe('create', () => {
     const data = {
       email: 'jane@example.com',
@@ -64,6 +76,15 @@ describe('UserService', () => {
         where: { email: 'jane@example.com' },
       });
       expect(user.create).toHaveBeenCalledWith({ data });
+    });
+
+    it('saves the email in lowercase', async () => {
+      const saved = await service.create({
+        ...data,
+        email: 'Jane@Example.COM',
+      });
+
+      expect(saved.email).toBe('jane@example.com');
     });
 
     it('rejects a registered email without saving', async () => {
@@ -151,6 +172,21 @@ describe('UserService', () => {
 
       expect(user.findUnique).not.toHaveBeenCalled();
       expect(user.update).not.toHaveBeenCalled();
+    });
+
+    it('treats the same email in another case as unchanged', async () => {
+      await service.updateAccount(makeUser(), { email: 'Jane@Example.COM' });
+
+      expect(user.findUnique).not.toHaveBeenCalled();
+      expect(user.update).not.toHaveBeenCalled();
+    });
+
+    it('saves a new email in lowercase', async () => {
+      const result = await service.updateAccount(makeUser(), {
+        email: 'Janet@Example.COM',
+      });
+
+      expect(result.email).toBe('janet@example.com');
     });
 
     it('updates only the name when only the name is sent', async () => {
