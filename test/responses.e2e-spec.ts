@@ -13,7 +13,12 @@ import { createTestApp, TestApp } from './utils/test-app';
 const missingId = '00000000-0000-4000-8000-000000000000';
 
 /** Fields of a user that no response may contain. */
-const secretFields = ['password', 'resetPasswordToken', 'resetPasswordExpires'];
+const secretFields = [
+  'password',
+  'resetPasswordToken',
+  'resetPasswordExpires',
+  'tokenVersion',
+];
 
 /** Paths in `value` (e.g. `body[0].author.password`) whose key is in `keys`. */
 const findFields = (

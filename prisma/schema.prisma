@@ -48,6 +48,8 @@ model User {
   name                 String
   resetPasswordToken   String?
   resetPasswordExpires DateTime? @db.Timestamptz(3)
+  /// Goes into every access token; raising it revokes the tokens issued before.
+  tokenVersion         Int       @default(0)
   stores               Store[]   @relation("StoreAuthor")
   reviews              Review[]
   hearts               Store[]   @relation("Hearts")

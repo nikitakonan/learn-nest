@@ -364,6 +364,37 @@ describe('Auth (e2e)', () => {
       },
     );
 
+    it('logs out every session when the password is reset', async () => {
+      const { access_token: before } = await registerAndLogin(testApp);
+      const {
+        body: { access_token: otherDevice },
+      } = await login(defaultUser.email, defaultUser.password).expect(200);
+      const token = await requestResetToken();
+
+      const { body } = await testApp
+        .http()
+        .post(`/api/auth/reset/${token}`)
+        .send({ password: 'newpass123', passwordConfirm: 'newpass123' })
+        .expect(200);
+
+      await account(before).expect(401);
+      await account(otherDevice).expect(401);
+      // The token the reset returns, and later logins, work.
+      await account(body.access_token).expect(200);
+      const { body: relogin } = await login(
+        defaultUser.email,
+        'newpass123',
+      ).expect(200);
+      await account(relogin.access_token).expect(200);
+    });
+
+    it('keeps sessions when a reset is requested but not used', async () => {
+      const { access_token } = await registerAndLogin(testApp);
+      await requestResetToken();
+
+      await account(access_token).expect(200);
+    });
+
     it('rejects an expired link', async () => {
       await registerAndLogin(testApp);
       const token = await requestResetToken();

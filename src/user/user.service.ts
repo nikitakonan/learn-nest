@@ -74,14 +74,19 @@ export class UserService {
     });
   }
 
-  /** Sets a new password hash and invalidates any reset token. */
-  async setPassword(userId: string, passwordHash: string): Promise<void> {
-    await this.prisma.user.update({
+  /**
+   * Sets a new password hash, invalidates any reset token, and raises the
+   * token version, which revokes every access token issued before. Returns
+   * the updated user, for a new token with the new version.
+   */
+  async setPassword(userId: string, passwordHash: string): Promise<User> {
+    return this.prisma.user.update({
       where: { id: userId },
       data: {
         password: passwordHash,
         resetPasswordToken: null,
         resetPasswordExpires: null,
+        tokenVersion: { increment: 1 },
       },
     });
   }

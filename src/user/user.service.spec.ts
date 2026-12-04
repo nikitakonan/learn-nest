@@ -18,6 +18,7 @@ const makeUser = (overrides: Partial<User> = {}): User => ({
   password: 'hash',
   resetPasswordToken: null,
   resetPasswordExpires: null,
+  tokenVersion: 0,
   ...overrides,
 });
 
@@ -143,17 +144,23 @@ describe('UserService', () => {
   });
 
   describe('setPassword', () => {
-    it('saves the new hash and clears the reset token so it cannot be reused', async () => {
-      await service.setPassword('user-1', 'new-hash');
+    it('saves the new hash, clears the reset token and revokes older access tokens', async () => {
+      user.update.mockResolvedValue(makeUser({ tokenVersion: 1 }));
 
+      const updated = await service.setPassword('user-1', 'new-hash');
+
+      // Incremented in the database, so concurrent resets can't both read and
+      // write the same version.
       expect(user.update).toHaveBeenCalledWith({
         where: { id: 'user-1' },
         data: {
           password: 'new-hash',
           resetPasswordToken: null,
           resetPasswordExpires: null,
+          tokenVersion: { increment: 1 },
         },
       });
+      expect(updated.tokenVersion).toBe(1);
     });
   });
 

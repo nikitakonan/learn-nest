@@ -8,7 +8,8 @@ Follow-ups found while porting `learn-node`. All features from the original are 
   Done: `@nestjs/throttler` is a global guard that counts per client IP and per route, with the limits in `src/common/rate-limits.ts`. Login allows 5 attempts a minute and then blocks for 15 minutes, `forgot` allows 3 per 15 minutes, and `register` and `reset` have their own limits. `test/rate-limits.e2e-spec.ts` checks them. Not done: a per-email limit on `forgot`, so many IPs can still flood one inbox.
   `POST /auth/forgot` can be called repeatedly to flood a user's inbox with reset emails, and `POST /auth/login` allows unlimited password guesses. Add `@nestjs/throttler` with tight limits on these routes, for example a few requests per minute per IP, and per email for `forgot`.
 
-- [ ] **2. Revoke existing logins after a password reset**
+- [x] **2. Revoke existing logins after a password reset**
+  Done: `User.tokenVersion` goes into each access token as `ver`. `UserService.setPassword()` increments it and `JwtStrategy.validate()` rejects tokens with another version, so a reset revokes every older token; the reset response has a token with the new version. A version counter instead of `passwordChangedAt`, because `iat` has only whole seconds: the token issued by the reset would share its second with the change.
   Access tokens issued before a password reset stay valid until they expire (`JWT_EXPIRES_IN`). Add a `passwordChangedAt` column to `User`, set it in `UserService.setPassword()`, and in `JwtStrategy.validate()` reject tokens whose `iat` is earlier than it.
 
 - [x] **3. Hide the author's email in public store responses**

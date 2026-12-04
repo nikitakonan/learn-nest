@@ -5,6 +5,7 @@ import { MailService } from '../mail/mail.service';
 import { UserService } from '../user/user.service';
 import * as bcrypt from 'bcrypt';
 import { JwtService } from '@nestjs/jwt';
+import { JwtPayload } from './entities/jwt-payload';
 import { RequestUser } from './entities/request-user';
 import { RegisterUserDto } from './dto/register-user.dto';
 import { LoginResponseDto } from './dto/login-response.dto';
@@ -41,7 +42,12 @@ export class AuthService {
   ) {}
 
   async login(user: RequestUser): Promise<LoginResponseDto> {
-    const payload = { username: user.email, sub: user.id, name: user.name };
+    const payload: JwtPayload = {
+      username: user.email,
+      sub: user.id,
+      name: user.name,
+      ver: user.tokenVersion,
+    };
     const [accessToken, hearts] = await Promise.all([
       this.jwtService.signAsync(payload),
       this.userService.findHeartIds(user.id),
@@ -120,11 +126,22 @@ export class AuthService {
     return user;
   }
 
-  /** Sets a new password, invalidates the token, and logs the user in. */
+  /**
+   * Sets a new password, invalidates the reset token, logs out every session,
+   * and logs the user in with a new token.
+   */
   async resetPassword(token: string, password: string) {
     const user = await this.checkResetToken(token);
-    await this.userService.setPassword(user.id, await hashPassword(password));
-    return this.login({ id: user.id, email: user.email, name: user.name });
+    const updated = await this.userService.setPassword(
+      user.id,
+      await hashPassword(password),
+    );
+    return this.login({
+      id: updated.id,
+      email: updated.email,
+      name: updated.name,
+      tokenVersion: updated.tokenVersion,
+    });
   }
 
   async validateUser(
@@ -143,6 +160,7 @@ export class AuthService {
         id: user.id,
         name: user.name,
         email: user.email,
+        tokenVersion: user.tokenVersion,
       };
     }
     return null;

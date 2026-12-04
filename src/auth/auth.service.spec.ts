@@ -16,6 +16,7 @@ const makeUser = (overrides: Partial<User> = {}): User => ({
   password: 'unused',
   resetPasswordToken: null,
   resetPasswordExpires: null,
+  tokenVersion: 0,
   ...overrides,
 });
 
@@ -86,6 +87,7 @@ describe('AuthService', () => {
         id: 'user-1',
         email: 'jane@example.com',
         name: 'Jane',
+        tokenVersion: 3,
       });
 
       const payload = jwtService.verify(result.access_token);
@@ -93,6 +95,7 @@ describe('AuthService', () => {
         sub: 'user-1',
         username: 'jane@example.com',
         name: 'Jane',
+        ver: 3,
       });
       expect(result.issued).toBe(new Date(payload.iat * 1000).toISOString());
       expect(result.expiresIn).toBe('1h');
@@ -113,6 +116,7 @@ describe('AuthService', () => {
           id: 'user-1',
           email: 'jane@example.com',
           name: 'Jane',
+          tokenVersion: 0,
         }),
       ).rejects.toThrow('db down');
     });
@@ -284,6 +288,7 @@ describe('AuthService', () => {
   describe('resetPassword', () => {
     it('saves a hash of the new password and logs the user in', async () => {
       userService.findByResetToken.mockResolvedValue(makeUser());
+      userService.setPassword.mockResolvedValue(makeUser({ tokenVersion: 1 }));
 
       const result = await service.resetPassword('abc', 'newpass123');
 
@@ -297,6 +302,17 @@ describe('AuthService', () => {
         email: 'jane@example.com',
       });
       expect(result.access_token).toEqual(expect.any(String));
+    });
+
+    it('signs the new token with the version the reset raised, so it outlives the reset', async () => {
+      userService.findByResetToken.mockResolvedValue(
+        makeUser({ tokenVersion: 4 }),
+      );
+      userService.setPassword.mockResolvedValue(makeUser({ tokenVersion: 5 }));
+
+      const result = await service.resetPassword('abc', 'newpass123');
+
+      expect(jwtService.verify(result.access_token).ver).toBe(5);
     });
 
     it('does not change the password when the token is invalid', async () => {
@@ -338,6 +354,7 @@ describe('AuthService', () => {
         id: 'user-1',
         name: 'Jane',
         email: 'jane@example.com',
+        tokenVersion: 0,
       });
     });
 

@@ -131,7 +131,7 @@ Every path below is under `/api`: for example, log in with `POST /api/auth/login
 | POST   | `/auth/login`                |      | Log in with `email` and `password`; returns `{ access_token, expiresIn, issued, user: { id, name, email, hearts } }` |
 | POST   | `/auth/forgot`               |      | Email a password reset link valid for 1 hour; same response whether or not the email is registered |
 | GET    | `/auth/reset/:token`         |      | Check that a password reset token is valid |
-| POST   | `/auth/reset/:token`         |      | Set a new password with `password` and `passwordConfirm`; logs the user in, with the same response as `/auth/login` |
+| POST   | `/auth/reset/:token`         |      | Set a new password with `password` and `passwordConfirm`; logs the user out of every other session and in with a new token, with the same response as `/auth/login` |
 | GET    | `/user/account`              | JWT  | Get the current user |
 | PATCH  | `/user/account`              | JWT  | Update the current user's `name` and/or `email`; 409 if the email is taken |
 | GET    | `/user/hearts`               | JWT  | The stores the current user has hearted |
